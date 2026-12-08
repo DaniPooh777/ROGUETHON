@@ -23,3 +23,6 @@ sdd
 
 # Skills
 .atl
+# Generated build output (Nuitka/PyInstaller): never commit regenerable binaries
+build/
+dist/
