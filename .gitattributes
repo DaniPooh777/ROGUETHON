@@ -3,3 +3,9 @@
 # HTML project even though the code is Python.
 build/** linguist-vendored
 dist/** linguist-vendored
+
+# LaTeX reports are documentation, not game source.
+*.tex linguist-documentation=true
+
+# Normalize line endings: the repo is edited from Windows and Linux.
+* text=auto

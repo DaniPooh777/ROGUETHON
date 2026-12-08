@@ -148,7 +148,6 @@ ROGUETHON/
 │   ├── game_map.py
 │   ├── setup_game.py
 │   └── tile_types.py
-├── dist/              # Ejecutable compilado
 ├── entities/
 │   ├── entity.py
 │   └── factories.py
@@ -170,30 +169,26 @@ ROGUETHON/
 ## 🚀 Cómo ejecutar el juego
 
 > [!WARNING]
-> Este método sirve para jugar a la v1.0 debido al que el compilado no está actualizado a las últimas versiones. Para jugarlas busca el archivo main.py y ejecútalo.
+> La versión compilada (v1.0) ya no se distribuye dentro del repositorio: los artefactos de compilación no se versionan. Para jugar se ejecuta el código fuente.
 
 1. Asegúrate de tener Python 3.10 o superior instalado.
 2. Descarga Git para poder clonar el código:
    [Pulsa aquí](https://git-scm.com/downloads/win)
-4. Instala las dependencias necesarias en el Símbolo del Sistema ejecutando:
+3. Instala las dependencias necesarias en el Símbolo del Sistema ejecutando:
    ```bash
    pip install tcod
    ```
-5. Clona el repositorio con:
+4. Clona el repositorio con:
    ```bash
    git clone https://github.com/DaniPooh777/ROGUETHON.git
    ```
-6. Accede a la carpeta con:
+5. Accede a la carpeta con:
    ```bash
    cd ROGUETHON
    ```
-7. Accede a esta parpeta:
+6. Ejecuta el juego con:
    ```bash
-   cd dist
-   ```
-8. Ejecuta el juego con:
-   ```
-   start ROGUETHON.exe
+   python main.py
    ```
 
 ---
