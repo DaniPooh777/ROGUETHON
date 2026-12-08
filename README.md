@@ -166,10 +166,23 @@ ROGUETHON/
 
 ---
 
-## 🚀 Cómo ejecutar el juego
+## 🚀 Cómo jugar
 
-> [!WARNING]
-> La versión compilada (v1.0) ya no se distribuye dentro del repositorio: los artefactos de compilación no se versionan. Para jugar se ejecuta el código fuente.
+### Opción 1: descargar el ejecutable (sin instalar nada)
+
+Cada versión publicada adjunta un `ROGUETHON.exe` listo para jugar en Windows:
+
+1. Entrá a [Releases](https://github.com/DaniPooh777/ROGUETHON/releases).
+2. Descargá `ROGUETHON.exe` de la última versión.
+3. Ejecutalo. No hace falta tener Python instalado.
+
+> [!NOTE]
+> El ejecutable se compila automáticamente en cada tag de versión, en un runner Windows
+> de GitHub Actions (`.github/workflows/release.yml`). PyInstaller no puede
+> cross-compilar, por eso el build no corre en Linux. Windows puede avisar que el
+> archivo no tiene firma digital: es esperable, el proyecto no está firmado.
+
+### Opción 2: desde el código fuente
 
 1. Asegúrate de tener Python 3.10 o superior instalado.
 2. Descarga Git para poder clonar el código:
