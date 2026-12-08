@@ -24,6 +24,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # En workflow_dispatch se compila el tag pedido, no la rama por defecto:
+          # sin esto, recompilar v1.0.0 publicaria un binario construido desde main.
+          ref: ${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -57,8 +62,8 @@ jobs:
         run: |
           gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --title $env:TAG --generate-notes
-            if ($LASTEXITCODE -ne 0) { throw "Could not create release $env:TAG" }
+            gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --title $env:TAG --generate-notes --verify-tag
+            if ($LASTEXITCODE -ne 0) { throw "Could not create release $env:TAG (does the tag exist?)" }
           }
           gh release upload $env:TAG dist/ROGUETHON.exe --repo $env:GITHUB_REPOSITORY --clobber
           if ($LASTEXITCODE -ne 0) { throw "Could not upload ROGUETHON.exe to $env:TAG" }
