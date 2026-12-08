@@ -1,0 +1,5 @@
+# Generated Nuitka/PyInstaller output is not project source.
+# Without this, build/main/xref-main.html makes GitHub report ROGUETHON as an
+# HTML project even though the code is Python.
+build/** linguist-vendored
+dist/** linguist-vendored
