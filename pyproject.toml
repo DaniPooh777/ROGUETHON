@@ -1,0 +1,51 @@
+[project]
+name = "roguethon"
+version = "0.1.0"
+description = "Roguelike por turnos sobre tcod: mazmorras procedurales, combate, inventario y progresion"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "tcod>=21.2,<22",
+    # Importado directamente por core/tile_types.py, core/game_map.py y components/ai.py;
+    # hoy llega como dependencia transitiva de tcod y debe declararse como directa.
+    "numpy>=2,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9,<10",
+    "ruff>=0.17,<0.18",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["main"]
+packages = ["components", "core", "entities", "systems", "ui"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = ["build", "dist", "saves", "venv", ".venv", "sdd", ".atl"]
+
+[tool.ruff.lint]
+# Gate minimo que pasa hoy: errores de sintaxis y nombres indefinidos/imports rotos.
+# E501/I001/UP*/SIM* y los avisos de abajo quedan fuera hasta limpiar el baseline
+# (273 hallazgos al momento de configurar esto); al arreglarlos, sacar el ignore.
+select = ["E4", "E7", "E9", "F"]
+ignore = [
+    "F401", # imports sin usar en modulos existentes
+    "F402", # import shadowed por variable de loop (systems/rendering.py)
+    "F541", # f-strings sin placeholders
+    "F811", # redefiniciones de nombres a nivel modulo (core/setup_game.py)
+    "F821", # anotacion ActionOrHandler sin importar (ui/debug_menu.py)
+    "F841", # variables locales sin usar
+]

@@ -26,3 +26,8 @@ sdd
 # Generated build output (Nuitka/PyInstaller): never commit regenerable binaries
 build/
 dist/
+
+# Python packaging / test tooling
+*.egg-info/
+.pytest_cache/
+.venv/
