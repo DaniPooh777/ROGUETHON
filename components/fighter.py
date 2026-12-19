@@ -21,6 +21,7 @@ from ui import (
     colors as color,
 )  # Importa el módulo 'color' que gestiona los colores para los mensajes de log.
 import os  # Importa el módulo 'os' para manejar operaciones del sistema de archivos.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
 
 # Importación condicional para la clase 'Item', que solo ocurre en la fase de comprobación de tipos, mejorando la eficiencia en tiempo de ejecución.
 if TYPE_CHECKING:
@@ -118,8 +119,10 @@ class Fighter(BaseComponent):
 
     def die(self) -> None:
         """Se ejecuta cuando el actor muere. Cambia su estado y muestra un mensaje de muerte."""
+        is_player = self.engine.player is self.parent
+
         # Si el actor es el jugador, se muestra un mensaje de muerte personalizado
-        if self.engine.player is self.parent:
+        if is_player:
             self.engine.last_player_name = (
                 self.parent.name
             )  # Guarda el nombre del jugador antes de cambiarlo
@@ -127,13 +130,12 @@ class Fighter(BaseComponent):
             # Verificar si la muerte fue por hambre
             if hasattr(self.parent, 'hunger') and self.parent.hunger.current_hunger <= 0:
                 death_message = "Has muerto de hambre"
-                death_message_color = color.player_die
             else:
                 death_message = "Has muerto"
-                death_message_color = color.player_die
+            death_message_color = color.player_die
 
             # Eliminar archivo de partida guardada
-            save_file = "savegame.sav"
+            save_file = paths.save_game_path()
             if os.path.exists(save_file):
                 os.remove(save_file)
         else:
@@ -152,8 +154,9 @@ class Fighter(BaseComponent):
         # Muestra el mensaje de muerte en el log
         self.engine.message_log.add_message(death_message, death_message_color)
 
-        # El jugador gana experiencia por matar al actor (si el actor muerto tiene experiencia asignada)
-        self.engine.player.level.add_xp(self.parent.level.xp_given)
+        # El jugador gana experiencia por matar a otro actor, nunca por morir él mismo
+        if not is_player:
+            self.engine.player.level.add_xp(self.parent.level.xp_given)
 
     def heal(self, amount: int) -> int:
         """Recupera salud al actor, hasta el máximo de salud."""

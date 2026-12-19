@@ -24,6 +24,7 @@ from ui import colors as color  # Módulo personalizado con colores para mensaje
 import entities.factories as entity_factories  # Factores para crear entidades (jugador, objetos, etc.).
 from ui import input_handlers  # Gestiona las entradas del usuario.
 import core.exceptions as exceptions  # Maneja excepciones personalizadas.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
 import sys  # Para manejar la ruta del script y el ejecutable.
 import os  # Para manejar rutas de archivos y directorios.
 
@@ -326,7 +327,7 @@ class MainMenu(input_handlers.BaseEventHandler):
         ):  # Si se presiona C, intenta cargar una partida guardada.
             try:
                 return input_handlers.MainGameEventHandler(
-                    load_game("savegame.sav", self.context, self.console)
+                    load_game(paths.save_game_path(), self.context, self.console)
                 )
             except FileNotFoundError:
                 return input_handlers.PopupMessage(

@@ -26,6 +26,7 @@ import tcod  # Importa la biblioteca tcod para gráficos y operaciones relaciona
 import tcod.event  # Asegúrate de que tcod.event esté importado
 from ui import colors as color  # Importa el módulo de colores personalizados.
 import core.exceptions as exceptions  # Importa las excepciones personalizadas.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
 import systems.rendering as render_functions  # Importa funciones de renderizado personalizadas.
 
 # Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
@@ -188,7 +189,7 @@ class Engine:
                 event, tcod.event.Quit
             ):  # Verifica si el evento es de tipo Quit.
                 if self.player.is_alive:  # Verifica si el jugador está vivo.
-                    self.save_as("savegame.sav")  # Guarda la partida automáticamente.
+                    self.save_as(paths.save_game_path())  # Guarda la partida automáticamente.
                     self.message_log.add_message(
                         "Partida guardada automáticamente al salir.", color.welcome_text
                     )

@@ -14,7 +14,6 @@ from typing import (
 
 from ui import colors as color  # Módulo para manejar colores en los mensajes
 import core.exceptions as exceptions  # Excepciones personalizadas para manejar errores en el juego
-import core.tile_types as tile_types  # Tipos de tiles usados en el mapa del juego
 
 # Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
@@ -275,27 +274,3 @@ class BumpAction(ActionWithDirection):
             # Si no hay actor, se realiza un movimiento
             return MovementAction(self.entity, self.dx, self.dy).perform()
 
-
-class RevealHiddenWallAction(Action):
-    """Acción para revelar una pared falsa cuando el jugador interactúa con ella."""
-
-    def __init__(self, entity: Actor, target_x: int, target_y: int):
-        super().__init__(entity)  # Llama al constructor de la clase base
-        self.target_x = target_x  # Coordenada X del objetivo
-        self.target_y = target_y  # Coordenada Y del objetivo
-
-    def perform(self) -> None:
-        tile = self.engine.game_map.tiles[
-            self.target_x, self.target_y
-        ]  # Obtiene el tile en la ubicación objetivo
-
-        # Verifica si el tile es una pared falsa.
-        if tile == tile_types.hidden_wall_tile:
-            self.engine.game_map.tiles[self.target_x, self.target_y] = (
-                tile_types.floor
-            )  # Revela la pared.
-            self.engine.message_log.add_message(
-                "Has descubierto una pared falsa.", color.player_atk
-            )
-        else:
-            raise exceptions.Impossible("No hay nada que revelar aquí.")

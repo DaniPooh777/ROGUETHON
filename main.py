@@ -10,6 +10,7 @@ import tcod  # Librería principal para crear roguelikes.
 from ui import colors as color  # Módulo personalizado con colores para mensajes.
 import core.exceptions as exceptions  # Excepciones personalizadas del juego.
 from core import setup_game  # Configuración inicial del juego.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
 from ui import input_handlers  # Gestión de entrada y eventos del usuario.
 import sys  # Proporciona acceso a variables y funciones del sistema, como el estado del intérprete o argumentos de línea de comandos.
 import os  # Permite interactuar con el sistema operativo, por ejemplo, para manejar rutas y archivos.
@@ -76,7 +77,7 @@ def main() -> None:
                             if isinstance(event, tcod.event.Quit):
                                 if isinstance(handler, input_handlers.EventHandler):
                                     if handler.engine.player.is_alive:
-                                        save_game(handler, "savegame.sav")
+                                        save_game(handler, paths.save_game_path())
                                 raise SystemExit()
 
                             # Pasar TODOS los eventos al handler (incluye MouseMotion)
@@ -87,7 +88,7 @@ def main() -> None:
                                     ):
                                         from core.setup_game import MainMenu
 
-                                        save_game(handler, "savegame.sav")
+                                        save_game(handler, paths.save_game_path())
                                         handler = MainMenu(context, root_console)
                                         break
                             handler = handler.handle_events(event)
@@ -101,11 +102,6 @@ def main() -> None:
 
             except exceptions.QuitWithoutSaving:
                 break
-
-            except exceptions.PlayerDied:
-                if handler.engine.player.is_alive:
-                    handler = input_handlers.GameOverEventHandler(handler.engine)
-                    continue
 
             except SystemExit:
                 raise

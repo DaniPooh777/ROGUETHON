@@ -10,7 +10,6 @@ from systems.actions import (
     Action,
     BumpAction,
     PickupAction,
-    RevealHiddenWallAction,
     WaitAction,
 )  # Importa clases específicas del módulo de acciones.
 from typing import (
@@ -26,7 +25,7 @@ import libtcodpy  # Versión alternativa de la librería libtcod.
 import systems.actions as actions  # Importa el módulo de acciones del juego.
 from ui import colors as color  # Módulo para manejar colores en el juego.
 import core.exceptions as exceptions  # Módulo que define excepciones personalizadas.
-import core.tile_types as tile_types  # Módulo que define tipos de tiles (casillas) del mapa.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
 import os  # Módulo para interactuar con el sistema operativo.
 
 # Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
@@ -87,7 +86,7 @@ class BaseEventHandler(tcod.event.EventDispatch[ActionOrHandler]):
     def ev_quit(self, event: tcod.event.Quit) -> Optional[Action]:
         if hasattr(self, "engine"):
             if self.engine.player.is_alive:
-                self.engine.save_as("savegame.sav")
+                self.engine.save_as(paths.save_game_path())
             self.engine.message_log.add_message(
                 "Partida guardada antes de salir.", color.welcome_text
             )
@@ -160,7 +159,7 @@ class EventHandler(BaseEventHandler):
         """Maneja una acción del jugador."""
         if action is not None:
             action.perform()  # Realiza la acción
-            self.engine.turn_count += 1  # Incrementa el contador de turnos
+            self.engine.increment_turn()  # Incrementa el contador de turnos
             return True
         return False
 
@@ -805,6 +804,7 @@ class MainGameEventHandler(EventHandler):
         self.engine.handle_enemy_turns()
         self.engine.update_fov()
         self.engine.update_visited_rooms()
+        self.engine.increment_turn()
         return True
 
     def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
@@ -993,23 +993,3 @@ class HistoryViewer(EventHandler):
         else:  # Cualquier otra tecla regresa al manejador principal.
             return MainGameEventHandler(self.engine)
         return None
-
-
-class GameEventHandler(EventHandler):
-    def handle_action(self, action: Optional[Action]) -> None:
-        # Verifica si la acción es un BumpAction (intento de moverse a una casilla).
-        if isinstance(action, BumpAction):
-            target_x, target_y = (
-                action.target_x,
-                action.target_y,
-            )  # Obtiene las coordenadas objetivo.
-            tile = self.engine.game_map.tiles[
-                target_x, target_y
-            ]  # Obtiene el tipo de tile en las coordenadas objetivo.
-
-            # Si el jugador intenta moverse hacia una pared falsa, cambia la acción para revelarla.
-            if tile == tile_types.hidden_wall_tile:
-                action = RevealHiddenWallAction(self.engine.player, target_x, target_y)
-
-        # Llama al método handle_action de la clase base para procesar la acción.
-        super().handle_action(action)
