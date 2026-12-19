@@ -79,6 +79,93 @@ class BaseAI(Action):
         ]
         return valid_path
 
+    def _player_delta(self) -> tuple[int, int, int]:
+        """Devuelve dx, dy y la distancia de Chebyshev hasta el jugador."""
+        dx = self.engine.player.x - self.entity.x
+        dy = self.engine.player.y - self.entity.y
+        distance = max(abs(dx), abs(dy))
+        return dx, dy, distance
+
+    @staticmethod
+    def _is_orthogonal(dx: int, dy: int) -> bool:
+        """True si el desplazamiento es orthogonal (no diagonal)."""
+        return (dx == 0) != (dy == 0)
+
+    def _player_invisible(self) -> bool:
+        """Comprueba si el jugador es invisible; si lo es, cuenta el turno sin objetivo."""
+        if self.engine.player.invisible:
+            self.turns_without_target += 1
+            return True
+        return False
+
+    def _sees_player(self) -> bool:
+        """Comprueba si ve al jugador y actualiza el contador de turnos sin objetivo."""
+        sees_player = self.engine.game_map.visible[self.entity.x, self.entity.y]
+        if sees_player:
+            self.turns_without_target = 0
+        else:
+            self.turns_without_target += 1
+        return sees_player
+
+    def _hp_ratio(self) -> float:
+        """Devuelve el ratio de HP actual (1.0 si max_hp es 0)."""
+        max_hp = self.entity.fighter.max_hp
+        current_hp = self.entity.fighter.hp
+        return current_hp / max_hp if max_hp > 0 else 1.0
+
+    def _step_along_path(self) -> None:
+        """Sigue el camino almacenado: avanza al siguiente tile válido o espera."""
+        if self.path:
+            dest_x, dest_y = self.path.pop(0)
+
+            # Verifica que el destino sea válido y caminable.
+            if (
+                self.engine.game_map.in_bounds(dest_x, dest_y)
+                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
+            ):
+                return MovementAction(
+                    self.entity, dest_x - self.entity.x, dest_y - self.entity.y
+                ).perform()  # Mueve al enemigo.
+
+        return WaitAction(self.entity).perform()  # Si no puede moverse, espera.
+
+    def _fleeing_from_player(self) -> None:
+        """Huye en dirección opuesta al jugador."""
+        target = self.engine.player
+        dx = self.entity.x - target.x  # Dirección opuesta
+        dy = self.entity.y - target.y
+
+        # Normalizar a -1, 0, o 1
+        dx = 1 if dx > 0 else (-1 if dx < 0 else 0)
+        dy = 1 if dy > 0 else (-1 if dy < 0 else 0)
+
+        # Intentar mover en dirección opuesta
+        dest_x = self.entity.x + dx
+        dest_y = self.entity.y + dy
+
+        if (
+            self.engine.game_map.in_bounds(dest_x, dest_y)
+            and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
+            and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
+        ):
+            return MovementAction(self.entity, dx, dy).perform()
+
+        # Si está bloqueado, intentar direcciones alternativas
+        for alt_dx, alt_dy in [(0, dy), (dx, 0), (-dx, -dy), (1, 0), (-1, 0), (0, 1), (0, -1)]:
+            if alt_dx == 0 and alt_dy == 0:
+                continue
+            dest_x = self.entity.x + alt_dx
+            dest_y = self.entity.y + alt_dy
+            if (
+                self.engine.game_map.in_bounds(dest_x, dest_y)
+                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
+                and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
+            ):
+                return MovementAction(self.entity, alt_dx, alt_dy).perform()
+
+        # Si no puede moverse, esperar
+        return WaitAction(self.entity).perform()
+
 
 class HostileEnemy(BaseAI):
     """IA para enemigos hostiles que siguen al jugador y lo atacan cuando se acercan."""
@@ -101,29 +188,17 @@ class HostileEnemy(BaseAI):
         self.fear_turns = 0
 
     def perform(self) -> None:
-        if self.engine.player.invisible:
-            self.turns_without_target += 1
+        if self._player_invisible():
             return  # Si el jugador es invisible, el enemigo no hace nada.
 
         target = self.engine.player  # El objetivo del enemigo es el jugador.
-        dx = target.x - self.entity.x  # Calcula la diferencia en las coordenadas x.
-        dy = target.y - self.entity.y  # Calcula la diferencia en las coordenadas y.
-        distance = max(
-            abs(dx), abs(dy)
-        )  # Calcula la distancia de Chebyshev (máxima diferencia entre las coordenadas).
+        dx, dy, distance = self._player_delta()
 
         # Verificar si ve al jugador
-        sees_player = self.engine.game_map.visible[self.entity.x, self.entity.y]
-        
-        if sees_player:
-            self.turns_without_target = 0
-        else:
-            self.turns_without_target += 1
+        sees_player = self._sees_player()
 
         # Ver estado de HP para fear response
-        max_hp = self.entity.fighter.max_hp
-        current_hp = self.entity.fighter.hp
-        hp_ratio = current_hp / max_hp if max_hp > 0 else 1.0
+        hp_ratio = self._hp_ratio()
         
         # Si tiene miedo (baja HP), huir siempre
         if hp_ratio < self.fear_threshold:
@@ -139,7 +214,7 @@ class HostileEnemy(BaseAI):
             sees_player or distance <= self.search_range
         ):
                 # Solo ataca si es orthogonal (no diagonal)
-                is_orthogonal = (dx == 0) != (dy == 0)
+                is_orthogonal = self._is_orthogonal(dx, dy)
                 
                 if distance == 1 and is_orthogonal:
                     return MeleeAction(
@@ -151,59 +226,8 @@ class HostileEnemy(BaseAI):
                 if sees_player or not self.path:
                     self.path = self.get_path_to(target.x, target.y)
 
-        if self.path:
-            dest_x, dest_y = self.path.pop(
-                0
-            )  # Obtiene el siguiente destino en el camino.
+        return self._step_along_path()
 
-            # Verifica que el destino sea válido y caminable.
-            if (
-                self.engine.game_map.in_bounds(dest_x, dest_y)
-                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-            ):
-                return MovementAction(
-                    self.entity, dest_x - self.entity.x, dest_y - self.entity.y
-                ).perform()  # Mueve al enemigo.
-
-        return WaitAction(self.entity).perform()  # Si no puede moverse, espera.
-
-    def _fleeing_from_player(self) -> None:
-        """Huye en dirección opuesta al jugador."""
-        target = self.engine.player
-        dx = self.entity.x - target.x  # Dirección opuesta
-        dy = self.entity.y - target.y
-        
-        # Normalizar a -1, 0, o 1
-        dx = 1 if dx > 0 else (-1 if dx < 0 else 0)
-        dy = 1 if dy > 0 else (-1 if dy < 0 else 0)
-        
-        # Intentar mover en dirección opuesta
-        dest_x = self.entity.x + dx
-        dest_y = self.entity.y + dy
-        
-        if (
-            self.engine.game_map.in_bounds(dest_x, dest_y)
-            and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-            and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
-        ):
-            return MovementAction(self.entity, dx, dy).perform()
-        
-        # Si está bloqueado, intentar direcciones alternativas
-        for alt_dx, alt_dy in [(0, dy), (dx, 0), (-dx, -dy), (1, 0), (-1, 0), (0, 1), (0, -1)]:
-            if alt_dx == 0 and alt_dy == 0:
-                continue
-            dest_x = self.entity.x + alt_dx
-            dest_y = self.entity.y + alt_dy
-            if (
-                self.engine.game_map.in_bounds(dest_x, dest_y)
-                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-                and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
-            ):
-                return MovementAction(self.entity, alt_dx, alt_dy).perform()
-        
-        # Si no puede moverse, esperar
-        return WaitAction(self.entity).perform()
-    
     def _return_to_initial(self) -> None:
         if self.entity.x == self.initial_x and self.entity.y == self.initial_y:
             self.turns_without_target = 0
@@ -211,18 +235,8 @@ class HostileEnemy(BaseAI):
         
         if not self.path:
             self.path = self.get_path_to(self.initial_x, self.initial_y)
-        
-        if self.path:
-            dest_x, dest_y = self.path.pop(0)
-            if (
-                self.engine.game_map.in_bounds(dest_x, dest_y)
-                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-            ):
-                return MovementAction(
-                    self.entity, dest_x - self.entity.x, dest_y - self.entity.y
-                ).perform()
-        
-        return WaitAction(self.entity).perform()
+
+        return self._step_along_path()
 
 
 class ConfusedEnemy(BaseAI):
@@ -283,27 +297,16 @@ class RangedEnemy(BaseAI):
         """Realiza la acción del goblin en su turno."""
         target = self.engine.player  # El objetivo es el jugador.
         # Si el jugador es invisible, el goblin no hace nada.
-        if target.invisible:
-            self.turns_without_target += 1
+        if self._player_invisible():
             return WaitAction(self.entity).perform()
-        
-        dx = target.x - self.entity.x  # Calcula la diferencia en las coordenadas x.
-        dy = target.y - self.entity.y  # Calcula la diferencia en las coordenadas y.
-        distance = max(abs(dx), abs(dy))  # Calcula la distancia de Chebyshev.
+
+        dx, dy, distance = self._player_delta()
 
         # Verificar si ve al jugador
-        sees_player = self.engine.game_map.visible[self.entity.x, self.entity.y]
-        
-        if sees_player:
-            self.turns_without_target = 0
-        else:
-            self.turns_without_target += 1
+        sees_player = self._sees_player()
 
         # Ver estado de HP para fear response
-        max_hp = self.entity.fighter.max_hp
-        current_hp = self.entity.fighter.hp
-        hp_ratio = current_hp / max_hp if max_hp > 0 else 1.0
-        
+        hp_ratio = self._hp_ratio()
         # Si tiene miedo (baja HP), huir siempre
         if hp_ratio < self.fear_threshold:
             return self._fleeing_from_player()
@@ -341,38 +344,6 @@ class RangedEnemy(BaseAI):
 
         return WaitAction(self.entity).perform()  # Si no puede moverse, espera.
 
-    def _fleeing_from_player(self) -> None:
-        """Huye en dirección opuesta al jugador."""
-        target = self.engine.player
-        dx = self.entity.x - target.x
-        dy = self.entity.y - target.y
-        
-        dx = 1 if dx > 0 else (-1 if dx < 0 else 0)
-        dy = 1 if dy > 0 else (-1 if dy < 0 else 0)
-        
-        dest_x = self.entity.x + dx
-        dest_y = self.entity.y + dy
-        
-        if (
-            self.engine.game_map.in_bounds(dest_x, dest_y)
-            and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-            and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
-        ):
-            return MovementAction(self.entity, dx, dy).perform()
-        
-        for alt_dx, alt_dy in [(0, dy), (dx, 0), (-dx, -dy), (1, 0), (-1, 0), (0, 1), (0, -1)]:
-            if alt_dx == 0 and alt_dy == 0:
-                continue
-            dest_x = self.entity.x + alt_dx
-            dest_y = self.entity.y + alt_dy
-            if (
-                self.engine.game_map.in_bounds(dest_x, dest_y)
-                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-                and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
-            ):
-                return MovementAction(self.entity, alt_dx, alt_dy).perform()
-        
-        return WaitAction(self.entity).perform()
 
 
 class MimicAI(BaseAI):
@@ -389,10 +360,7 @@ class MimicAI(BaseAI):
             if self.engine.player.invisible:
                 return WaitAction(self.entity).perform()
 
-            target = self.engine.player
-            dx = target.x - self.entity.x
-            dy = target.y - self.entity.y
-            distance = max(abs(dx), abs(dy))
+            _, _, distance = self._player_delta()
 
             # Activar si el jugador está a 2 casillas o menos
             if distance <= 2:
@@ -426,13 +394,11 @@ class DragonAI(BaseAI):
             return WaitAction(self.entity).perform()
 
         target = self.engine.player
-        dx = target.x - self.entity.x
-        dy = target.y - self.entity.y
-        distance = max(abs(dx), abs(dy))
+        dx, dy, distance = self._player_delta()
 
         # Rango 1: Cuerpo a cuerpo (≤1 casilla)
         if distance <= 1:
-            is_orthogonal = (dx == 0) != (dy == 0)
+            is_orthogonal = self._is_orthogonal(dx, dy)
             if is_orthogonal:
                 return MeleeAction(self.entity, dx, dy).perform()
             # Si está en diagonal, acercarse
@@ -446,7 +412,7 @@ class DragonAI(BaseAI):
 
         # Rango 2: Fuego a distancia (2-5 casillas)
         if distance <= 5:
-            is_orthogonal = (dx == 0) != (dy == 0)
+            is_orthogonal = self._is_orthogonal(dx, dy)
             if is_orthogonal:
                 # Bola de fuego — daño directo
                 damage = 8
@@ -459,52 +425,4 @@ class DragonAI(BaseAI):
 
         # Rango 3: Avanzar hacia el jugador (>5 casillas o no orthogonal en rango 2)
         self.path = self.get_path_to(target.x, target.y)
-        if self.path:
-            dest_x, dest_y = self.path.pop(0)
-            if (
-                self.engine.game_map.in_bounds(dest_x, dest_y)
-                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-            ):
-                return MovementAction(
-                    self.entity, dest_x - self.entity.x, dest_y - self.entity.y
-                ).perform()
-
-        return WaitAction(self.entity).perform()
-
-
-def _return_to_initial(self) -> None:
-        """Huye en dirección opuesta al jugador."""
-        target = self.engine.player
-        dx = self.entity.x - target.x  # Dirección opuesta
-        dy = self.entity.y - target.y
-        
-        # Normalizar a -1, 0, o 1
-        dx = 1 if dx > 0 else (-1 if dx < 0 else 0)
-        dy = 1 if dy > 0 else (-1 if dy < 0 else 0)
-        
-        # Intentar mover en dirección opuesta
-        dest_x = self.entity.x + dx
-        dest_y = self.entity.y + dy
-        
-        if (
-            self.engine.game_map.in_bounds(dest_x, dest_y)
-            and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-            and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
-        ):
-            return MovementAction(self.entity, dx, dy).perform()
-        
-        # Si está bloqueado, intentar direcciones alternativas
-        for alt_dx, alt_dy in [(0, dy), (dx, 0), (-dx, -dy), (1, 0), (-1, 0), (0, 1), (0, -1)]:
-            if alt_dx == 0 and alt_dy == 0:
-                continue
-            dest_x = self.entity.x + alt_dx
-            dest_y = self.entity.y + alt_dy
-            if (
-                self.engine.game_map.in_bounds(dest_x, dest_y)
-                and self.engine.game_map.tiles["walkable"][dest_x, dest_y]
-                and not self.engine.game_map.get_blocking_entity_at_location(dest_x, dest_y)
-            ):
-                return MovementAction(self.entity, alt_dx, alt_dy).perform()
-        
-        # Si no puede moverse, esperar
-        return WaitAction(self.entity).perform()
+        return self._step_along_path()
