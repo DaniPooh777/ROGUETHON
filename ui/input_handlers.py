@@ -1,34 +1,35 @@
 """
-Este módulo gestiona los manejadores de eventos del juego, incluyendo la interacción del jugador, el inventario, y los eventos de combate.
+Este módulo gestiona los manejadores de eventos del juego, incluyendo la interacción del
+jugador, el inventario, y los eventos de combate.
 Proporciona clases para manejar entradas del teclado, clics del ratón y renderizado de mensajes emergentes.
 """
 
 from __future__ import (
     annotations,
 )  # Permite el uso de anotaciones de tipo que se refieren a clases que aún no se han definido.
+
+from collections.abc import Callable  # Importa tipos para anotaciones.
+from typing import (
+    TYPE_CHECKING,
+    Union,
+)
+
+import libtcodpy  # Versión alternativa de la librería libtcod.
+import tcod  # Librería para desarrollo de juegos roguelike.
+
+import core.exceptions as exceptions  # Módulo que define excepciones personalizadas.
+import systems.actions as actions  # Importa el módulo de acciones del juego.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
 from systems.actions import (
     Action,
     BumpAction,
     PickupAction,
     WaitAction,
 )  # Importa clases específicas del módulo de acciones.
-from typing import (
-    Callable,
-    Optional,
-    Tuple,
-    TYPE_CHECKING,
-    Union,
-)  # Importa tipos para anotaciones.
-
-import tcod  # Librería para desarrollo de juegos roguelike.
-import libtcodpy  # Versión alternativa de la librería libtcod.
-import systems.actions as actions  # Importa el módulo de acciones del juego.
 from ui import colors as color  # Módulo para manejar colores en el juego.
-import core.exceptions as exceptions  # Módulo que define excepciones personalizadas.
-from core import paths  # Rutas de archivos independientes del directorio de trabajo.
-import os  # Módulo para interactuar con el sistema operativo.
 
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
     from core.engine import Engine
     from entities.entity import Item
@@ -61,7 +62,8 @@ CONFIRM_KEYS = {
 # Tipo de retorno que puede ser una acción o un manejador de eventos.
 ActionOrHandler = Union[Action, "BaseEventHandler"]
 """
-Un valor de retorno de un manejador de eventos que puede disparar una acción o cambiar al siguiente manejador de eventos activo.
+Un valor de retorno de un manejador de eventos que puede disparar una acción o cambiar al
+siguiente manejador de eventos activo.
 
 Si se retorna un manejador, este será el manejador de eventos activo para los siguientes eventos.
 Si se retorna una acción y es válida, se cambia al manejador de eventos principal (MainGameEventHandler).
@@ -83,7 +85,7 @@ class BaseEventHandler(tcod.event.EventDispatch[ActionOrHandler]):
     def on_render(self, console: tcod.Console) -> None:
         raise NotImplementedError()
 
-    def ev_quit(self, event: tcod.event.Quit) -> Optional[Action]:
+    def ev_quit(self, event: tcod.event.Quit) -> Action | None:
         if hasattr(self, "engine"):
             if self.engine.player.is_alive:
                 self.engine.save_as(paths.save_game_path())
@@ -123,7 +125,7 @@ class PopupMessage(BaseEventHandler):
             alignment=libtcodpy.CENTER,
         )
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[BaseEventHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> BaseEventHandler | None:
         """Cualquier tecla regresa al manejador principal."""
         return self.parent
 
@@ -172,7 +174,7 @@ class EventHandler(BaseEventHandler):
 class AskUserEventHandler(EventHandler):
     """Gestiona la entrada del usuario para acciones que requieren una entrada especial."""
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         """Por defecto, cualquier tecla sale de este manejador de entrada."""
         # Ignorar las teclas modificadoras (Shift, Ctrl, Alt).
         if event.sym in {  # Ignorar las teclas modificadoras.
@@ -189,11 +191,11 @@ class AskUserEventHandler(EventHandler):
 
     def ev_mousebuttondown(
         self, event: tcod.event.MouseButtonDown
-    ) -> Optional[ActionOrHandler]:
+    ) -> ActionOrHandler | None:
         """Por defecto, cualquier clic de ratón sale de este manejador de entrada."""
         return self.on_exit()  # Cualquier clic de ratón sale del manejador.
 
-    def on_exit(self) -> Optional[ActionOrHandler]:
+    def on_exit(self) -> ActionOrHandler | None:
         """Método llamado cuando el usuario intenta salir o cancelar una acción.
 
         Por defecto, retorna al manejador principal de eventos.
@@ -209,10 +211,7 @@ class CharacterScreenEventHandler(AskUserEventHandler):
         super().on_render(console)  # Llama a la renderización del manejador padre.
 
         # Determina la posición en el eje X para la ventana.
-        if self.engine.player.x <= 30:
-            x = 40
-        else:
-            x = 0
+        x = 40 if self.engine.player.x <= 30 else 0
 
         y = 1  # Posición en el eje Y.
 
@@ -345,10 +344,7 @@ class LevelUpEventHandler(AskUserEventHandler):
         super().on_render(console)  # Llama a la renderización del manejador padre.
 
         # Determina la posición en el eje X para la ventana.
-        if self.engine.player.x <= 30:
-            x = 40
-        else:
-            x = 0
+        x = 40 if self.engine.player.x <= 30 else 0
 
         # Dibuja el marco para la ventana de subida de nivel.
         console.draw_frame(
@@ -369,20 +365,20 @@ class LevelUpEventHandler(AskUserEventHandler):
         console.print(
             x=x + 1,
             y=5,
-            string=f"a) Salud (+20 HP)",  # Opción de aumentar salud.
+            string="a) Salud (+20 HP)",  # Opción de aumentar salud.
         )
         console.print(
             x=x + 1,
             y=6,
-            string=f"b) Fuerza (+1 fuerza)",  # Opción de aumentar fuerza.
+            string="b) Fuerza (+1 fuerza)",  # Opción de aumentar fuerza.
         )
         console.print(
             x=x + 1,
             y=7,
-            string=f"c) Defensa (+1 defensa)",  # Opción de aumentar defensa.
+            string="c) Defensa (+1 defensa)",  # Opción de aumentar defensa.
         )
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         player = self.engine.player  # Obtiene al jugador.
         key = event.sym  # Obtiene la tecla presionada.
         index = key - tcod.event.KeySym.A  # Calcula el índice (a, b, c).
@@ -403,7 +399,7 @@ class LevelUpEventHandler(AskUserEventHandler):
 
     def ev_mousebuttondown(
         self, event: tcod.event.MouseButtonDown
-    ) -> Optional[ActionOrHandler]:
+    ) -> ActionOrHandler | None:
         """
         No se permite que el jugador haga clic para salir del menú, como normalmente lo haría.
         """
@@ -460,10 +456,7 @@ class InventoryEventHandler(AskUserEventHandler):
             height = 6  # Altura mínima con navegación
 
         # Ajusta la posición en X en función de la ubicación del jugador.
-        if self.engine.player.x <= 30:
-            x = 40
-        else:
-            x = 0  # Si el jugador está más a la derecha, el menú se muestra a la izquierda.
+        x = 40 if self.engine.player.x <= 30 else 0  # Más a la derecha: menú a la izquierda.
 
         y = 1  # Posición en el eje Y.
 
@@ -511,19 +504,19 @@ class InventoryEventHandler(AskUserEventHandler):
         else:
             console.print(x + 1, y + 1, "(Vacio)")
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         """Maneja las teclas para navegar páginas y seleccionar ítems."""
         player = self.engine.player
         key = event.sym
         total_items, total_pages = self._get_pagination_info()
 
         # Navegación de páginas
-        if key == tcod.event.KeySym.COMMA or key == tcod.event.KeySym.COMMA:  # ,
+        if key == tcod.event.KeySym.COMMA:  # ,
             if self.current_page > 0:
                 self.current_page -= 1
             return None
 
-        if key == tcod.event.KeySym.PERIOD or key == tcod.event.KeySym.PERIOD:  # .
+        if key == tcod.event.KeySym.PERIOD:  # .
             if self.current_page < total_pages - 1:
                 self.current_page += 1
             return None
@@ -544,7 +537,7 @@ class InventoryEventHandler(AskUserEventHandler):
 
         return super().ev_keydown(event)
 
-    def on_item_selected(self, item: Item) -> Optional[ActionOrHandler]:
+    def on_item_selected(self, item: Item) -> ActionOrHandler | None:
         """Método llamado cuando el usuario selecciona un ítem válido.
 
         Este método debe ser implementado por las subclases para gestionar lo que ocurre con el ítem seleccionado.
@@ -558,7 +551,7 @@ class InventoryActivateHandler(InventoryEventHandler):
 
     TITLE = "   Selecciona un item a usar   "  # Título del menú de uso de ítems.
 
-    def on_item_selected(self, item: Item) -> Optional[ActionOrHandler]:
+    def on_item_selected(self, item: Item) -> ActionOrHandler | None:
         """Método llamado cuando se selecciona un ítem para usar."""
 
         # Si el ítem es consumible, obtiene la acción asociada a consumirlo.
@@ -578,7 +571,7 @@ class InventoryDropHandler(InventoryEventHandler):
 
     TITLE = "   Selecciona un item a soltar   "  # Título del menú de descarte de ítems.
 
-    def on_item_selected(self, item: Item) -> Optional[ActionOrHandler]:
+    def on_item_selected(self, item: Item) -> ActionOrHandler | None:
         """Método llamado cuando se selecciona un ítem para soltar."""
 
         # Llama a la acción para soltar el ítem seleccionado.
@@ -609,7 +602,7 @@ class SelectIndexHandler(AskUserEventHandler):
             color.black
         )  # Cambia el color de texto del tile bajo el cursor.
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         """Maneja la entrada de teclas para mover el cursor o confirmar la selección."""
         key = event.sym  # Obtiene la tecla presionada.
 
@@ -642,7 +635,7 @@ class SelectIndexHandler(AskUserEventHandler):
             event
         )  # Llama al manejador de eventos base si no es ninguna de las anteriores.
 
-    def on_index_selected(self, x: int, y: int) -> Optional[ActionOrHandler]:
+    def on_index_selected(self, x: int, y: int) -> ActionOrHandler | None:
         """Método llamado cuando se selecciona un índice. Este método debe ser implementado por las subclases."""
         raise NotImplementedError()  # Las subclases deben implementar este método.
 
@@ -661,14 +654,14 @@ class SingleRangedAttackHandler(SelectIndexHandler):
     """Maneja el ataque a un solo enemigo. Solo el enemigo seleccionado será afectado."""
 
     def __init__(
-        self, engine: Engine, callback: Callable[[Tuple[int, int]], Optional[Action]]
+        self, engine: Engine, callback: Callable[[tuple[int, int]], Action | None]
     ):
         super().__init__(engine)  # Inicializa la clase base.
         self.callback = (
             callback  # Guarda la función de callback para ejecutar el ataque.
         )
 
-    def on_index_selected(self, x: int, y: int) -> Optional[Action]:
+    def on_index_selected(self, x: int, y: int) -> Action | None:
         """Cuando se selecciona un índice, ejecuta la acción de ataque usando el callback."""
         return self.callback(
             (x, y)
@@ -683,7 +676,7 @@ class AreaRangedAttackHandler(SelectIndexHandler):
         self,
         engine: Engine,
         radius: int,
-        callback: Callable[[Tuple[int, int]], Optional[Action]],
+        callback: Callable[[tuple[int, int]], Action | None],
     ):
         super().__init__(engine)  # Inicializa la clase base.
         self.radius = radius  # Guarda el radio del área de efecto.
@@ -707,7 +700,7 @@ class AreaRangedAttackHandler(SelectIndexHandler):
             clear=False,  # No limpia el área, solo dibuja el marco.
         )
 
-    def on_index_selected(self, x: int, y: int) -> Optional[Action]:
+    def on_index_selected(self, x: int, y: int) -> Action | None:
         """Cuando se selecciona un índice, ejecuta la acción de ataque en área usando el callback."""
         return self.callback(
             (x, y)
@@ -776,7 +769,7 @@ class StairsConfirmationHandler(AskUserEventHandler):
             fg=(150, 150, 150),
         )
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym in CONFIRM_KEYS:
             return actions.TakeStairsAction(self.engine.player)
         return super().ev_keydown(event)
@@ -784,7 +777,7 @@ class StairsConfirmationHandler(AskUserEventHandler):
 
 # Clase principal que maneja los eventos del juego mientras está en curso.
 class MainGameEventHandler(EventHandler):
-    def handle_action(self, action: Optional[Action]) -> bool:
+    def handle_action(self, action: Action | None) -> bool:
         if action is None:
             return False
 
@@ -807,11 +800,10 @@ class MainGameEventHandler(EventHandler):
         self.engine.increment_turn()
         return True
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
-        action: Optional[Action] = None  # Inicializa una acción vacía.
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
+        action: Action | None = None  # Inicializa una acción vacía.
 
         key = event.sym  # Obtiene el símbolo de la tecla presionada.
-        modifier = event.mod  # Obtiene los modificadores (como Shift o Ctrl).
         player = self.engine.player  # Obtiene al jugador.
 
         # Si la tecla presionada corresponde a una de movimiento, ejecuta un movimiento.
@@ -895,7 +887,7 @@ class GameOverEventHandler(EventHandler):
         console.print(x=22, y=18, string="[B] Volver al menu principal")
         console.print(x=22, y=19, string="[Q] Salir del juego")
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[BaseEventHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> BaseEventHandler | None:
         """Maneja las opciones seleccionadas por el jugador."""
         if event.sym == tcod.event.KeySym.N:  # Iniciar nueva partida
             from core.setup_game import new_game
@@ -973,7 +965,7 @@ class HistoryViewer(EventHandler):
             console, 3, 3
         )  # Dibuja la consola del historial en la consola principal.
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[MainGameEventHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> MainGameEventHandler | None:
         """Maneja el desplazamiento por el historial con las teclas de flecha y otras teclas."""
         if event.sym in CURSOR_Y_KEYS:
             adjust = CURSOR_Y_KEYS[event.sym]  # Ajusta el movimiento del cursor.

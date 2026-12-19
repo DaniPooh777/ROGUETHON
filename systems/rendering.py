@@ -1,35 +1,36 @@
 """
-Este módulo gestiona el renderizado de elementos en la consola del juego, como barras de salud, nombres de entidades y niveles de mazmorras.
+Este módulo gestiona el renderizado de elementos en la consola del juego,
+como barras de salud, nombres de entidades y niveles de mazmorras.
 Proporciona funciones para mostrar información relevante al jugador de manera visual y clara.
 """
 
 from __future__ import (
     annotations,
 )  # Permite la postergación de las anotaciones de tipo, útil para evitar referencias circulares.
+
 from typing import (
     TYPE_CHECKING,
-    Tuple,
-)  # IMPORTA: TYPE_CHECKING ayuda con las verificaciones de tipos en tiempo de análisis, y Tuple es para tuplas con tipos definidos.
+)  # TYPE_CHECKING ayuda con las verificaciones de tipos en tiempo de análisis.
 
 if TYPE_CHECKING:
     from core.game_map import GameMap
 
-from ui import colors as color  # Importa el módulo de colores personalizados.
 import components.ai  # Importa el módulo de IA para verificar efectos de confusión.
+from ui import colors as color  # Importa el módulo de colores personalizados.
 
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos;
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
     from tcod import (
         Console,
     )  # Trae el tipo Console de tcod solo en tiempo de verificación.
+
     from core.engine import (
         Engine,
     )  # Trae el tipo Engine de engine solo en tiempo de verificación.
     from core.game_map import (
         GameMap,
     )  # Trae el tipo GameMap de game_map solo en tiempo de verificación.
-    from components.fighter import Fighter
-    from entities.entity import Actor
 
 
 def get_names_at_location(x: int, y: int, game_map: GameMap) -> list:
@@ -51,7 +52,7 @@ def get_names_at_location(x: int, y: int, game_map: GameMap) -> list:
 
 
 def render_names_at_mouse_location(
-    console: Console, x: int, y: int, engine: "Engine"
+    console: Console, x: int, y: int, engine: Engine
 ) -> None:
     """Renderiza los nombres de las entidades en la posición del mouse con sus colores."""
     mouse_x, mouse_y = engine.mouse_location
@@ -62,8 +63,8 @@ def render_names_at_mouse_location(
         return
 
     # Renderizar cada nombre con su color
-    for i, (name, color) in enumerate(entities):
-        console.print(x=x, y=y + i, string=name.capitalize(), fg=color)
+    for i, (name, entity_color) in enumerate(entities):
+        console.print(x=x, y=y + i, string=name.capitalize(), fg=entity_color)
 
 
 def render_bar(
@@ -96,10 +97,9 @@ def render_xp_bar(
     """
     Dibuja una barra de experiencia para mostrar el progreso hacia el siguiente nivel.
     """
-    if xp_to_next_level == 0:
-        bar_width = 0
-    else:
-        bar_width = int(float(current_xp) / xp_to_next_level * total_width)
+    bar_width = (
+        0 if xp_to_next_level == 0 else int(float(current_xp) / xp_to_next_level * total_width)
+    )
 
     # Dibuja el fondo vacío de la barra de XP.
     console.draw_rect(x=0, y=46, width=20, height=1, ch=1, bg=color.bar_empty)
@@ -114,7 +114,7 @@ def render_xp_bar(
 
 
 def render_dungeon_level(
-    console: Console, dungeon_level: int, location: Tuple[int, int]
+    console: Console, dungeon_level: int, location: tuple[int, int]
 ) -> None:
     """
     Renderiza el nivel de la mazmorras en el que el jugador se encuentra, mostrando el nivel
@@ -127,13 +127,12 @@ def render_dungeon_level(
     )  # Imprime el nivel de la mazmorras en la consola.
 
 
-def render_status_effects(console: Console, game_map: "GameMap") -> None:
+def render_status_effects(console: Console, game_map: GameMap) -> None:
     """
     Renderiza los efectos activos de todos los actores en un panel con marco.
     Muestra los turnos restantes de invisibilidad, bono de defensa y modo defensivo.
     También muestra el estado de hambre del jugador.
     """
-    from components.fighter import Fighter
 
     # Colores basados en los pergaminos correspondientes
     COLOR_INVISIBILITY = (128, 128, 255)  # Azul - Pergamino invisible
@@ -141,10 +140,8 @@ def render_status_effects(console: Console, game_map: "GameMap") -> None:
     COLOR_IMMUNITY = (255, 165, 0)  # Naranja - Pergamino de inmunidad
     COLOR_CONFUSION = (207, 63, 255)  # Púrpura - Pergamino de confusión
     COLOR_NO_EFFECT = (128, 128, 128)  # Gris - Sin efectos
-    COLOR_ENEMY = (255, 100, 100)  # Rojo claro - Efectos de enemigos
     
     # Colores para estado de hambre
-    COLOR_SATISFIED = (100, 255, 100)  # Verde
     COLOR_HUNGRY = (255, 255, 100)  # Amarillo
     COLOR_WEAK = (255, 165, 0)  # Naranja
     COLOR_MORIBUND = (255, 50, 50)  # Rojo
@@ -228,75 +225,3 @@ def render_status_effects(console: Console, game_map: "GameMap") -> None:
         )
 
 
-def render_tooltip(
-    console: Console, game_map: "GameMap", mouse_x: int, mouse_y: int
-) -> None:
-    """
-    Renderiza un tooltip con el nombre de la entidad bajo el mouse.
-    Se muestra solo si hay una entidad visible o conocida en esa posición.
-    """
-    if not game_map.in_bounds(mouse_x, mouse_y):
-        return
-
-    # Buscar entidades en la posición del mouse
-    entities_at_pos = [
-        entity
-        for entity in game_map.entities
-        if entity.x == mouse_x and entity.y == mouse_y
-    ]
-
-    if not entities_at_pos:
-        return
-
-    # Obtener los nombres de las entidades
-    names = [entity.name for entity in entities_at_pos]
-    tooltip_text = ", ".join(names)
-
-    if not tooltip_text:
-        return
-
-    # Calcular posición del tooltip (a la derecha del cursor, si no cabe, a la izquierda)
-    tooltip_width = len(tooltip_text) + 2
-    tooltip_height = 2
-
-    tooltip_x = mouse_x + 1
-    tooltip_y = mouse_y
-
-    # Ajustar si se sale de la pantalla
-    if tooltip_x + tooltip_width > console.width - 1:
-        tooltip_x = mouse_x - tooltip_width - 1
-    if tooltip_y + tooltip_height > console.height - 1:
-        tooltip_y = mouse_y - tooltip_height
-
-    # Asegurar que no tenga coordenadas negativas
-    tooltip_x = max(1, tooltip_x)
-    tooltip_y = max(1, tooltip_y)
-
-    # Dibujar el fondo del tooltip
-    console.draw_rect(
-        x=tooltip_x,
-        y=tooltip_y,
-        width=tooltip_width,
-        height=tooltip_height,
-        ch=ord(" "),
-        bg=(20, 20, 30),  # Fondo oscuro
-    )
-
-    # Dibujar el borde
-    console.draw_frame(
-        x=tooltip_x,
-        y=tooltip_y,
-        width=tooltip_width,
-        height=tooltip_height,
-        title="",
-        clear=False,
-        fg=(180, 180, 180),
-    )
-
-    # Escribir el nombre
-    console.print(
-        x=tooltip_x + 1,
-        y=tooltip_y + 1,
-        string=tooltip_text,
-        fg=(255, 255, 100),  # Color amarillo dorado
-    )

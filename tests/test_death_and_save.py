@@ -123,7 +123,7 @@ def test_player_death_removes_the_resolved_save_file_not_a_cwd_relative_one(tmp_
     monkeypatch.chdir(cwd_dir)
 
     player = make_player()
-    engine = make_engine(player)
+    _engine = make_engine(player)
     kill(player)
 
     assert not real_save.exists()

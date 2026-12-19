@@ -1,9 +1,9 @@
 """
 Este módulo define los tipos de tiles utilizados en el juego, incluyendo sus propiedades y gráficos.
-Proporciona una función auxiliar para crear nuevos tipos de tiles y define varios tiles preconfigurados como suelo, pared y escaleras.
+Proporciona una función auxiliar para crear nuevos tipos de tiles y define varios tiles
+preconfigurados como suelo, pared y escaleras.
 """
 
-from typing import Tuple  # Importa el tipo Tuple de typing para anotaciones de tipos.
 
 import numpy as np  # type: ignore  # Importa la librería numpy, ignorando el chequeo de tipos.
 
@@ -31,8 +31,8 @@ def new_tile(
     *,  # Se utiliza "*" para obligar a usar nombres de parámetros (palabras clave) al llamar a la función.
     walkable: int,  # Indica si el tile es caminable.
     transparent: int,  # Indica si el tile es transparente en cuanto a FOV.
-    dark: Tuple[int, Tuple[int, int, int], Tuple[int, int, int]],  # Gráficos para el tile en la oscuridad (fuera del FOV).
-    light: Tuple[int, Tuple[int, int, int], Tuple[int, int, int]],  # Gráficos para el tile iluminado (dentro del FOV).
+    dark: tuple[int, tuple[int, int, int], tuple[int, int, int]],  # Gráficos del tile en la oscuridad (fuera del FOV).
+    light: tuple[int, tuple[int, int, int], tuple[int, int, int]],  # Gráficos para el tile iluminado (dentro del FOV).
 ) -> np.ndarray:
     """Función auxiliar para definir tipos de tiles individuales."""
     return np.array((walkable, transparent, dark, light), dtype=tile_dt)  # Retorna un array con los datos de un tile.

@@ -6,34 +6,29 @@ Proporciona métodos para manejar la posición, movimiento, y relaciones jerárq
 from __future__ import (
     annotations,
 )  # Permite las anotaciones de tipo dentro de la misma clase.
-from typing import (
-    Optional,
-    Tuple,
-    Type,
-    TypeVar,
-    Union,
-    TYPE_CHECKING,
-)  # Importa herramientas para la comprobación de tipos.
-from ui.render_order import (
-    RenderOrder,
-)  # Importa el orden de renderizado para las entidades.
 
 import copy  # Importa el módulo copy para crear copias profundas de objetos.
 import math  # Importa el módulo math para operaciones matemáticas.
-from ui import colors as color  # Importa el módulo de colores personalizados.
+from typing import (
+    TYPE_CHECKING,
+    TypeVar,
+)  # Importa herramientas para la comprobación de tipos.
 
+from ui.render_order import (
+    RenderOrder,
+)  # Importa el orden de renderizado para las entidades.
 
 # Esto es para evitar errores de referencia circular, ya que estos módulos se importan más abajo en el código.
 if TYPE_CHECKING:
     from components.ai import BaseAI
     from components.consumable import Consumable
-    from components.fighter import Fighter
-    from components.inventory import Inventory
-    from core.game_map import GameMap
-    from components.level import Level
-    from components.equippable import Equippable
     from components.equipment import Equipment
+    from components.equippable import Equippable
+    from components.fighter import Fighter
     from components.hunger import Hunger
+    from components.inventory import Inventory
+    from components.level import Level
+    from core.game_map import GameMap
 
 # Definición de un tipo genérico T, que se usa para referirse a la clase Entity.
 T = TypeVar("T", bound="Entity")
@@ -45,17 +40,15 @@ class Entity:
     Un objeto genérico para representar jugadores, enemigos, ítems, etc.
     """
 
-    parent: Union[
-        GameMap, Inventory
-    ]  # El objeto al que pertenece (puede ser un mapa o inventario).
+    parent: GameMap | Inventory  # El objeto al que pertenece (puede ser un mapa o inventario).
 
     def __init__(
         self,
-        parent: Optional[GameMap] = None,  # El padre es opcional, por defecto None
+        parent: GameMap | None = None,  # El padre es opcional, por defecto None
         x: int = 0,  # Posición X en el mapa
         y: int = 0,  # Posición Y en el mapa
         char: str = "?",  # Carácter que representa al objeto
-        color: Tuple[int, int, int] = (255, 255, 255),  # Color del objeto
+        color: tuple[int, int, int] = (255, 255, 255),  # Color del objeto
         name: str = "<Unnamed>",  # Nombre del objeto
         blocks_movement: bool = False,  # Si bloquea o no el movimiento
         render_order: RenderOrder = RenderOrder.CORPSE,  # Orden de renderizado (cómo se dibuja)
@@ -91,18 +84,16 @@ class Entity:
         gamemap.entities.add(clone)  # Añade el clon al mapa de juego
         return clone
 
-    def place(self, x: int, y: int, gamemap: Optional[GameMap] = None) -> None:
+    def place(self, x: int, y: int, gamemap: GameMap | None = None) -> None:
         """Coloca este objeto en una nueva ubicación dentro del mapa."""
         self.x = x  # Actualiza la posición X
         self.y = y  # Actualiza la posición Y
-        if gamemap:
-            if hasattr(self, "parent"):  # Verifica si el objeto tiene un padre
-                if self.parent is self.gamemap:  # Si el padre es el mapa actual
-                    self.gamemap.entities.remove(
-                        self
-                    )  # Elimina al objeto del mapa anterior
-            self.parent = gamemap  # Asigna el nuevo mapa como padre
-            gamemap.entities.add(self)  # Añade el objeto al nuevo mapa
+        if gamemap and hasattr(self, "parent") and self.parent is self.gamemap:
+            self.gamemap.entities.remove(
+                self
+            )  # Elimina al objeto del mapa anterior
+        self.parent = gamemap  # Asigna el nuevo mapa como padre
+        gamemap.entities.add(self)  # Añade el objeto al nuevo mapa
 
     def distance(self, x: int, y: int) -> float:
         """
@@ -126,14 +117,14 @@ class Actor(Entity):
         x: int = 0,
         y: int = 0,
         char: str = "?",
-        color: Tuple[int, int, int] = (255, 255, 255),
+        color: tuple[int, int, int] = (255, 255, 255),
         name: str = "<Unnamed>",
-        ai_cls: Type[BaseAI],  # Tipo de IA asociada con este actor
+        ai_cls: type[BaseAI],  # Tipo de IA asociada con este actor
         equipment: Equipment,  # Equipo del actor
         fighter: Fighter,  # Componentes de lucha del actor
         inventory: Inventory,  # Inventario del actor
         level: Level,  # Nivel del actor
-        hunger: Optional["Hunger"] = None,  # Componente de hambre (opcional)
+        hunger: Hunger | None = None,  # Componente de hambre (opcional)
     ):
         super().__init__(  # Llamada al constructor de la clase base (Entity)
             x=x,
@@ -146,7 +137,7 @@ class Actor(Entity):
         )
 
         # Inicialización de las propiedades específicas de Actor
-        self.ai: Optional[BaseAI] = ai_cls(self)  # Instancia la IA del actor
+        self.ai: BaseAI | None = ai_cls(self)  # Instancia la IA del actor
         self.equipment: Equipment = equipment  # Asigna el equipo
         self.equipment.parent = self  # Asigna el actor como el "padre" del equipo
 
@@ -185,14 +176,10 @@ class Item(Entity):
         x: int = 0,
         y: int = 0,
         char: str = "?",
-        color: Tuple[int, int, int] = (255, 255, 255),
+        color: tuple[int, int, int] = (255, 255, 255),
         name: str = "<Unnamed>",
-        consumable: Optional[
-            Consumable
-        ] = None,  # El objeto es consumible si se especifica
-        equippable: Optional[
-            Equippable
-        ] = None,  # El objeto es equipable si se especifica
+        consumable: Consumable | None = None,  # El objeto es consumible si se especifica
+        equippable: Equippable | None = None,  # El objeto es equipable si se especifica
     ):
         super().__init__(  # Llamada al constructor de la clase base (Entity)
             x=x,

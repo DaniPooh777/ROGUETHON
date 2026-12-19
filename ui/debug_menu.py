@@ -4,16 +4,22 @@ Acceso: presionar F1 durante el juego.
 """
 
 from __future__ import annotations
-from typing import Optional, TYPE_CHECKING
+
+from typing import TYPE_CHECKING
+
 import tcod.event
 
-from ui.input_handlers import AskUserEventHandler, MainGameEventHandler
+from ui.input_handlers import (
+    ActionOrHandler,
+    AskUserEventHandler,
+    MainGameEventHandler,
+)
 
 if TYPE_CHECKING:
     from core.engine import Engine
 
 
-def _get_number_key(event: tcod.event.KeyDown) -> Optional[int]:
+def _get_number_key(event: tcod.event.KeyDown) -> int | None:
     """Devuelve el número presionado (1-9) o None si no es un número."""
     # Números del teclado principal (ASCII 49-57 = '1'-'9')
     if 49 <= event.sym <= 57:
@@ -26,7 +32,7 @@ class DebugMenuHandler(AskUserEventHandler):
 
     TITLE = "      MODO DEBUG      "
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return MainGameEventHandler(self.engine)  # Cerrar con F1
 
@@ -44,7 +50,7 @@ class DebugMenuHandler(AskUserEventHandler):
 
         return None  # Ignorar otras teclas
 
-    def _toggle_god_mode(self) -> Optional[MainGameEventHandler]:
+    def _toggle_god_mode(self) -> MainGameEventHandler | None:
         engine = self.engine
         player = engine.player
         fighter = player.fighter
@@ -88,12 +94,12 @@ class DebugMenuHandler(AskUserEventHandler):
         )
 
         god_status = "ON" if self.engine.debug_god_mode else "OFF"
-        console.print(x=x + 1, y=y + 1, string=f"[1] Ir a piso X")
-        console.print(x=x + 1, y=y + 2, string=f"[2] Modificar stats")
+        console.print(x=x + 1, y=y + 1, string="[1] Ir a piso X")
+        console.print(x=x + 1, y=y + 2, string="[2] Modificar stats")
         console.print(x=x + 1, y=y + 3, string=f"[3] God mode: {god_status}")
-        console.print(x=x + 1, y=y + 4, string=f"[4] Agregar item")
-        console.print(x=x + 1, y=y + 5, string=f"[5] Spawn enemigo")
-        console.print(x=x + 1, y=y + 7, string=f"[F1] Cerrar menu")
+        console.print(x=x + 1, y=y + 4, string="[4] Agregar item")
+        console.print(x=x + 1, y=y + 5, string="[5] Spawn enemigo")
+        console.print(x=x + 1, y=y + 7, string="[F1] Cerrar menu")
 
 
 # ==================== IR A PISO X ====================
@@ -103,7 +109,7 @@ class DebugGoToFloorHandler(AskUserEventHandler):
 
     TITLE = "      IR A PISO      "
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
 
@@ -143,7 +149,7 @@ class DebugEditStatsHandler(AskUserEventHandler):
 
     TITLE = "      MODIFICAR STATS      "
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
 
@@ -217,7 +223,7 @@ class DebugAddItemHandler(AskUserEventHandler):
             ("Armadura de hierro", factories.chain_mail),
         ]
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
 
@@ -271,7 +277,7 @@ class DebugSpawnEnemyHandler(AskUserEventHandler):
             ("Dragon", factories.dragon),
         ]
 
-    def ev_keydown(self, event: tcod.event.KeyDown) -> Optional[ActionOrHandler]:
+    def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
 

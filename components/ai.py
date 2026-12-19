@@ -1,13 +1,24 @@
 """
 Propósito del código:
-Este fragmento de código implementa diferentes tipos de inteligencia artificial (IA) para los enemigos en un juego estilo roguelike.
-Cada clase de IA extiende la clase `BaseAI` y define comportamientos específicos para los enemigos, como moverse hacia el jugador,
+Este fragmento de código implementa diferentes tipos de inteligencia artificial (IA) para los
+enemigos en un juego estilo roguelike.
+Cada clase de IA extiende la clase `BaseAI` y define comportamientos específicos para los
+enemigos, como moverse hacia el jugador,
 atacar, o moverse aleatoriamente si están confundidos.
 """
 
 from __future__ import (
     annotations,
 )  # Permite usar anotaciones de tipo en clases antes de su definición completa.
+
+import random  # Importa el módulo random para generar números aleatorios, utilizado para movimientos aleatorios.
+from typing import (
+    TYPE_CHECKING,
+)  # Importa tipos para la anotación de tipos, útil para control de tipos en las funciones.
+
+import numpy as np  # Importa numpy para manipular matrices y realizar cálculos numéricos (como los mapas de caminos).
+import tcod  # Importa tcod, la librería usada para gráficos en juegos roguelike y mapas de caminos.
+
 from systems.actions import (
     Action,
     BumpAction,
@@ -15,21 +26,12 @@ from systems.actions import (
     MovementAction,
     WaitAction,
 )  # Importa diferentes acciones para el juego.
-from typing import (
-    List,
-    Optional,
-    Tuple,
-    TYPE_CHECKING,
-)  # Importa tipos para la anotación de tipos, útil para control de tipos en las funciones.
-
-import numpy as np  # Importa numpy para manipular matrices y realizar cálculos numéricos (como los mapas de caminos).
-import tcod  # Importa tcod, la librería usada para gráficos en juegos roguelike y mapas de caminos.
-import random  # Importa el módulo random para generar números aleatorios, utilizado para movimientos aleatorios.
 from ui import (
     colors as color,
 )  # Importa un módulo que contiene colores predefinidos para mensajes en el juego.
 
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
     from entities.entity import (
         Actor,
@@ -49,7 +51,7 @@ class BaseAI(Action):
         """
         raise NotImplementedError()
 
-    def get_path_to(self, dest_x: int, dest_y: int) -> List[Tuple[int, int]]:
+    def get_path_to(self, dest_x: int, dest_y: int) -> list[tuple[int, int]]:
         """Calcula un camino desde la posición del enemigo hasta las coordenadas de destino."""
         cost = np.array(
             self.engine.game_map.tiles["walkable"], dtype=np.int8
@@ -66,7 +68,7 @@ class BaseAI(Action):
         pathfinder.add_root((self.entity.x, self.entity.y))
 
         # Calcula el camino hacia el destino.
-        path: List[Tuple[int, int]] = pathfinder.path_to((dest_x, dest_y))[1:].tolist()
+        path: list[tuple[int, int]] = pathfinder.path_to((dest_x, dest_y))[1:].tolist()
 
         # Filtra el camino para asegurarse de que todas las posiciones son válidas.
         valid_path = [
@@ -83,8 +85,8 @@ class HostileEnemy(BaseAI):
 
     def __init__(self, entity: Actor):
         super().__init__(entity)  # Inicializa la clase base con la entidad.
-        self.path: List[
-            Tuple[int, int]
+        self.path: list[
+            tuple[int, int]
         ] = []  # Inicializa el atributo path (camino) como una lista vacía.
         # Posición inicial para retorno
         self.initial_x = entity.x
@@ -133,8 +135,9 @@ class HostileEnemy(BaseAI):
             return self._return_to_initial()
         
         # Si ve al jugador o lo persiguió recentemente
-        if self.turns_without_target < self.search_range:
-            if sees_player or distance <= self.search_range:
+        if self.turns_without_target < self.search_range and (
+            sees_player or distance <= self.search_range
+        ):
                 # Solo ataca si es orthogonal (no diagonal)
                 is_orthogonal = (dx == 0) != (dy == 0)
                 
@@ -145,9 +148,7 @@ class HostileEnemy(BaseAI):
 
                 # Si VE al jugador: recalcula el camino cada turno hacia donde ESTA ahora.
                 # Si NO lo ve pero esta en rango: solo calcula si no hay camino (persecucion a ciegas).
-                if sees_player:
-                    self.path = self.get_path_to(target.x, target.y)
-                elif not self.path:
+                if sees_player or not self.path:
                     self.path = self.get_path_to(target.x, target.y)
 
         if self.path:
@@ -228,7 +229,7 @@ class ConfusedEnemy(BaseAI):
     """IA para enemigos confundidos que se mueven aleatoriamente durante varios turnos."""
 
     def __init__(
-        self, entity: Actor, previous_ai: Optional[BaseAI], turns_remaining: int
+        self, entity: Actor, previous_ai: BaseAI | None, turns_remaining: int
     ):
         """Inicializa la IA para un enemigo confundido."""
         super().__init__(entity)  # Llama al constructor de la clase base.
@@ -265,7 +266,7 @@ class RangedEnemy(BaseAI):
     def __init__(self, entity: Actor):
         super().__init__(entity)  # Inicializa la clase base.
         self.turns_to_attack = 3  # El goblin ataca cada 3 turnos.
-        self.path: List[Tuple[int, int]] = []
+        self.path: list[tuple[int, int]] = []
         # Posición inicial para retorno
         self.initial_x = entity.x
         self.initial_y = entity.y
@@ -416,7 +417,7 @@ class DragonAI(BaseAI):
 
     def __init__(self, entity: Actor):
         super().__init__(entity)
-        self.path: List[Tuple[int, int]] = []
+        self.path: list[tuple[int, int]] = []
 
     def perform(self) -> None:
         """Dragón con 3 rangos de distancia."""

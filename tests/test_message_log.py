@@ -8,8 +8,8 @@ Pinned behavior:
     wrap long text, and stop silently once the region is full.
 """
 
-import tcod
 import pytest
+import tcod
 
 from ui import colors as color
 from ui.message_log import Message, MessageLog
@@ -180,13 +180,13 @@ def test_message_log_render_delegates_to_render_messages():
 
 def test_render_through_a_real_engine_message_log_on_headless_console():
     """The engine's own message log renders on a headless console without raising."""
-    from core.engine import Engine
-    from entities.entity import Actor
     from components.ai import BaseAI
     from components.equipment import Equipment
     from components.fighter import Fighter
     from components.inventory import Inventory
     from components.level import Level
+    from core.engine import Engine
+    from entities.entity import Actor
 
     player = Actor(
         x=5,

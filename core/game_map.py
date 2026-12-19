@@ -7,8 +7,10 @@ GameWorld se encarga de generar nuevos pisos y gestionar las configuraciones del
 # Importa futuras características de Python y herramientas de tipado.
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
+
 # Importa tipos de datos para anotaciones de tipo y chequeo de tipos en tiempo de desarrollo.
-from typing import Iterable, Iterator, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 # Importa la librería numpy para manipular arrays de forma eficiente.
 import numpy as np  # type: ignore
@@ -16,9 +18,10 @@ import numpy as np  # type: ignore
 # Importa la clase Console de tcod para renderizar la consola en pantalla.
 from tcod.console import Console
 
+import core.tile_types as tile_types  # Importa tipos de tile, como 'wall' y 'SHROUD'.
+
 # Importa las clases Actor, Item y otros tipos necesarios del archivo 'entity'.
 from entities.entity import Actor, Item
-import core.tile_types as tile_types  # Importa tipos de tile, como 'wall' y 'SHROUD'.
 
 # Si TYPE_CHECKING está activo, realiza importaciones para chequear tipos.
 if TYPE_CHECKING:
@@ -83,7 +86,7 @@ class GameMap:
         self,
         location_x: int,
         location_y: int,
-    ) -> Optional[Entity]:
+    ) -> Entity | None:
         """Devuelve una entidad que bloquea el movimiento en una ubicación dada, si existe."""
         for entity in self.entities:
             if (
@@ -94,7 +97,7 @@ class GameMap:
                 return entity  # Retorna la entidad bloqueadora.
         return None  # Si no hay entidad bloqueando, retorna None.
 
-    def get_actor_at_location(self, x: int, y: int) -> Optional[Actor]:
+    def get_actor_at_location(self, x: int, y: int) -> Actor | None:
         """Devuelve el actor en una ubicación dada, si existe."""
         for actor in self.actors:
             if actor.x == x and actor.y == y:

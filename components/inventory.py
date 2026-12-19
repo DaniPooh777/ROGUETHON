@@ -7,10 +7,11 @@ que tiene una capacidad máxima de objetos.
 from __future__ import (
     annotations,
 )  # Permite usar anotaciones de tipo con cadenas para clases no definidas aún.
+
 from typing import (
-    List,
     TYPE_CHECKING,
 )  # Importa herramientas para el manejo de tipos en el código.
+
 from components.base_component import (
     BaseComponent,
 )  # Importa la clase BaseComponent que será la clase base de todos los componentes
@@ -37,7 +38,7 @@ class Inventory(BaseComponent):
         :param capacity: Capacidad máxima que puede contener el inventario.
         """
         self.capacity = capacity  # Capacidad máxima del inventario
-        self.items: List[
+        self.items: list[
             Item
         ] = []  # Lista de objetos que el actor tiene en el inventario
 

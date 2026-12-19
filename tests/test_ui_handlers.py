@@ -6,14 +6,16 @@ The N path of GameOverEventHandler is deliberately not exercised: it calls
 new_game(context, console), which needs a real context.
 """
 
-import tcod
 import pytest
+import tcod
+import tcod.event
+from tcod.event import KeySym, Modifier, Scancode
 
 import core.tile_types as tile_types
 from components.ai import BaseAI
 from components.consumable import HealingConsumable
-from components.equippable import Equippable
 from components.equipment import Equipment
+from components.equippable import Equippable
 from components.fighter import Fighter
 from components.inventory import Inventory
 from components.level import Level
@@ -28,8 +30,6 @@ from systems.actions import (
     TakeStairsAction,
     WaitAction,
 )
-import tcod.event
-from tcod.event import KeySym, Modifier, Scancode
 from ui import colors as color
 from ui import input_handlers as ih
 from ui.debug_menu import DebugMenuHandler
@@ -467,7 +467,7 @@ def test_level_up_invalid_key_adds_message_and_returns_none():
 
 def test_look_handler_starts_cursor_on_player_position():
     engine = make_engine()
-    handler = ih.LookHandler(engine)
+    _handler = ih.LookHandler(engine)
 
     assert engine.mouse_location == (5, 5)
 

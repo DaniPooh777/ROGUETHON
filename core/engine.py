@@ -1,42 +1,41 @@
 """
-Este módulo gestiona la lógica principal del juego, incluyendo el manejo de turnos, eventos, renderizado y guardado de partidas.
+Este módulo gestiona la lógica principal del juego, incluyendo el manejo de turnos, eventos,
+renderizado y guardado de partidas.
 """
 
 from __future__ import (
     annotations,
 )  # Permite la anotación de tipos con clases que aún no están definidas.
+
+from collections.abc import Callable  # Importa TYPE_CHECKING para la comprobación de tipos en tiempo de desarrollo.
 from typing import (
     TYPE_CHECKING,
-    Callable,
-)  # Importa TYPE_CHECKING para la comprobación de tipos en tiempo de desarrollo.
+)
+
+import tcod  # Importa la biblioteca tcod para gráficos y operaciones relacionadas con el juego.
+import tcod.event  # Asegúrate de que tcod.event esté importado
 from tcod.console import (
     Console,
 )  # Importa la clase Console de la biblioteca tcod para la salida gráfica.
 from tcod.map import (
     compute_fov,
 )  # Importa compute_fov para calcular el campo de visión (FOV).
-from components.base_component import (
-    BaseComponent,
-)  # Importa la clase base para componentes.
+
+import systems.rendering as render_functions  # Importa funciones de renderizado personalizadas.
+from core import savegame  # Codifica y escribe la partida de forma atómica.
+from ui import colors as color  # Importa el módulo de colores personalizados.
 from ui.message_log import MessageLog  # Importa el sistema de registro de mensajes.
 
-from core import paths  # Rutas de archivos independientes del directorio de trabajo.
-from core import savegame  # Codifica y escribe la partida de forma atómica.
-import systems.rendering as render_functions  # Importa funciones de renderizado personalizadas.
-import tcod  # Importa la biblioteca tcod para gráficos y operaciones relacionadas con el juego.
-from ui import colors as color  # Importa el módulo de colores personalizados.
-import core.exceptions as exceptions  # Importa las excepciones personalizadas.
-import tcod.event  # Asegúrate de que tcod.event esté importado
-
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
-    from entities.entity import (
-        Actor,
-    )  # Importa la clase Actor (para el jugador y enemigos).
     from core.game_map import (
         GameMap,
         GameWorld,
     )  # Importa las clases GameMap y GameWorld.
+    from entities.entity import (
+        Actor,
+    )  # Importa la clase Actor (para el jugador y enemigos).
 
 
 # Clase principal que gestiona la lógica del juego.
@@ -164,16 +163,3 @@ class Engine:
     def save_as(self, filename: str) -> None:
         """Guarda el estado del motor del juego en un archivo comprimido, excluyendo el contexto y la consola."""
         savegame.save(self, filename)  # Delega la codificación y la escritura atómica en core.savegame.
-
-    def handle_events(self, events: list[tcod.event.Event]) -> None:
-        """Maneja los eventos del juego, incluyendo el guardado al salir."""
-        for event in events:  # Itera sobre los eventos.
-            if isinstance(
-                event, tcod.event.Quit
-            ):  # Verifica si el evento es de tipo Quit.
-                if self.player.is_alive:  # Verifica si el jugador está vivo.
-                    self.save_as(paths.save_game_path())  # Guarda la partida automáticamente.
-                    self.message_log.add_message(
-                        "Partida guardada automáticamente al salir.", color.welcome_text
-                    )
-                raise SystemExit()  # Sale del juego.

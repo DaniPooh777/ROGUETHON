@@ -1,39 +1,43 @@
 """
-Este módulo configura el juego, incluyendo la creación de nuevas partidas, carga de partidas guardadas y manejo del menú principal.
-Proporciona funciones para inicializar el motor del juego, gestionar el nombre del jugador y realizar transiciones visuales.
+Este módulo configura el juego, incluyendo la creación de nuevas partidas, carga de partidas
+guardadas y manejo del menú principal.
+Proporciona funciones para inicializar el motor del juego, gestionar el nombre del jugador y
+realizar transiciones visuales.
 """
 
 from __future__ import (
     annotations,
 )  # Asegura compatibilidad con anotaciones de tipo futuras.
-from typing import Optional  # Para anotaciones de tipos.
-from tcod import console  # Importa la biblioteca tcod para consola y gráficos.
-from tcod import libtcodpy  # Importa libtcodpy (funciones de bajo nivel).
-from tcod import context  # Maneja el contexto de la consola.
-from tcod import console  # Importa la clase Console para manejar la consola de salida.
-from core.engine import Engine  # La clase principal para el motor del juego.
-from core.game_map import GameWorld  # La clase que define el mundo del juego.
 
 import copy  # Para hacer copias profundas de objetos.
-import traceback  # Para capturar y mostrar rastros de errores.
-import time  # Para manejar pausas y temporizadores.
-import tcod  # Librería principal para crear roguelikes.
-from ui import colors as color  # Módulo personalizado con colores para mensajes.
-import entities.factories as entity_factories  # Factores para crear entidades (jugador, objetos, etc.).
-from ui import input_handlers  # Gestiona las entradas del usuario.
-import core.exceptions as exceptions  # Maneja excepciones personalizadas.
-from core import paths  # Rutas de archivos independientes del directorio de trabajo.
-from core import savegame  # Formato y E/S de las partidas guardadas.
-import sys  # Para manejar la ruta del script y el ejecutable.
 import os  # Para manejar rutas de archivos y directorios.
+import sys  # Para manejar la ruta del script y el ejecutable.
+import time  # Para manejar pausas y temporizadores.
+import traceback  # Para capturar y mostrar rastros de errores.
+
+import tcod  # Librería principal para crear roguelikes.
+from tcod import (
+    libtcodpy,  # Importa libtcodpy (funciones de bajo nivel).
+)
+
+import core.exceptions as exceptions  # Maneja excepciones personalizadas.
+import entities.factories as entity_factories  # Factores para crear entidades (jugador, objetos, etc.).
+from core import (
+    paths,  # Rutas de archivos independientes del directorio de trabajo.
+    savegame,  # Formato y E/S de las partidas guardadas.
+)
+from core.engine import Engine  # La clase principal para el motor del juego.
+from core.game_map import GameWorld  # La clase que define el mundo del juego.
+from ui import colors as color  # Módulo personalizado con colores para mensajes.
+from ui import input_handlers  # Gestiona las entradas del usuario.
 
 # Cambiar la ruta de la imagen de fondo para que sea relativa al directorio del ejecutable o del script
-if getattr(sys, "frozen", False):
-    # Si el programa está empaquetado como un ejecutable
-    base_path = sys._MEIPASS
-else:
-    # Si se ejecuta como un script de Python - subir un nivel ya que estamos en core/
-    base_path = os.path.dirname(os.path.dirname(__file__))
+# Si el programa está empaquetado como un ejecutable usa _MEIPASS; si es un script, subir un nivel (estamos en core/).
+base_path = (
+    sys._MEIPASS
+    if getattr(sys, "frozen", False)
+    else os.path.dirname(os.path.dirname(__file__))
+)
 
 background_image = tcod.image.load(os.path.join(base_path, "assets/images/menu_background.png"))[
     :, :, :3
@@ -187,13 +191,14 @@ def get_player_name(
                 ):  # Si presiona Escape, cierra el juego.
                     raise SystemExit()
                 elif (
-                    len(event.sym.name) == 1 and event.sym.name.isalpha()
-                ):  # Si el carácter es una letra, lo agrega al nombre.
-                    if len(name) < name_width:
-                        char = event.sym.name.lower()
-                        if event.mod & tcod.event.Modifier.SHIFT:
-                            char = char.upper()
-                        name += char
+                    len(event.sym.name) == 1
+                    and event.sym.name.isalpha()
+                    and len(name) < name_width
+                ):  # Si el carácter es una letra válida y cabe, lo agrega al nombre.
+                    char = event.sym.name.lower()
+                    if event.mod & tcod.event.Modifier.SHIFT:
+                        char = char.upper()
+                    name += char
 
         time.sleep(0.01)  # Pausa para el siguiente ciclo.
 
@@ -305,7 +310,7 @@ class MainMenu(input_handlers.BaseEventHandler):
 
     def ev_keydown(
         self, event: tcod.event.KeyDown
-    ) -> Optional[input_handlers.BaseEventHandler]:
+    ) -> input_handlers.BaseEventHandler | None:
         """Maneja las entradas del teclado en el menú principal."""
         if event.sym in (
             tcod.event.KeySym.Q,
@@ -336,12 +341,11 @@ class MainMenu(input_handlers.BaseEventHandler):
             )  # Fade a negro antes de la transición.
 
             engine = new_game(self.context, self.console)  # Inicia una nueva partida.
-            if self.last_player_name:
-                player_name = (
-                    self.last_player_name
-                )  # Usa el nombre de la última partida si existe
-            else:
-                player_name = get_player_name(self.context, self.console)
+            player_name = (
+                self.last_player_name
+                if self.last_player_name
+                else get_player_name(self.context, self.console)
+            )  # Usa el nombre de la última partida si existe
             engine.player.name = player_name  # Asigna el nombre al jugador.
             self.last_player_name = (
                 player_name  # Guarda el nombre para futuras partidas
@@ -433,15 +437,11 @@ class MainMenu(input_handlers.BaseEventHandler):
 
                 # Captura eventos del teclado.
                 for event in tcod.event.wait():
-                    if isinstance(event, tcod.event.KeyDown):
-                        if (
-                            event.sym == tcod.event.KeySym.ESCAPE
-                        ):  # Salir al presionar ESCAPE.
-                            return
-                        elif (
-                            event.sym == tcod.event.KeySym.L
-                        ):  # Salir al presionar ESCAPE.
-                            return
+                    if isinstance(event, tcod.event.KeyDown) and (
+                        event.sym == tcod.event.KeySym.ESCAPE
+                        or event.sym == tcod.event.KeySym.L
+                    ):  # Salir al presionar ESCAPE.
+                        return
         elif event.sym == tcod.event.KeySym.K:
             legend_text = [
                 (color.menu_title, "Movimiento:"),

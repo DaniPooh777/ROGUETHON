@@ -2,18 +2,23 @@
 Este código define una serie de clases de objetos consumibles en un juego de rol basado en turnos.
 Los consumibles pueden ser utilizados por actores del juego (como el jugador o enemigos) para activar efectos
 que afectan el estado de los actores en el juego. Los efectos incluyen confusión, daño, curación, invisibilidad
-y aumentos temporales a la defensa. Cada tipo de consumible extiende la clase base `Consumable` y define su comportamiento
+y aumentos temporales a la defensa. Cada tipo de consumible extiende la clase base `Consumable`
+y define su comportamiento
 cuando se activa, gestionando la interacción entre los actores, el consumo del ítem y el efecto aplicado.
 """
 
 from __future__ import (
     annotations,
 )  # Permite la anotación de tipos para clases que se definen después en el código.
+
 from typing import (
-    Optional,
     TYPE_CHECKING,
-    Callable,
-)  # Importa herramientas para el manejo de tipos en el código.
+)
+
+import components.ai  # Importa componentes relacionados con la inteligencia artificial de los actores.
+import components.inventory  # Importa componentes relacionados con el inventario de los actores.
+import core.exceptions as exceptions  # Importa las excepciones personalizadas.
+import systems.actions as actions  # Importa las acciones que los actores pueden realizar.
 from components.base_component import (
     BaseComponent,
 )  # Importa la clase base para los componentes de los ítems.
@@ -23,22 +28,17 @@ from core.exceptions import (
 from entities.entity import (
     Actor,
 )  # Importa la clase Actor, que representa a los personajes en el juego.
-
-import systems.actions as actions  # Importa las acciones que los actores pueden realizar.
 from ui import (
     colors as color,
 )  # Importa los colores utilizados en la interfaz gráfica o mensajes.
-import components.ai  # Importa componentes relacionados con la inteligencia artificial de los actores.
-import components.inventory  # Importa componentes relacionados con el inventario de los actores.
-import core.exceptions as exceptions  # Importa las excepciones personalizadas.
-
 from ui.input_handlers import (  # Importa los manejadores de entrada de acciones y ataques.
     ActionOrHandler,  # Importa el manejador que puede ser una acción o un controlador de entrada.
     AreaRangedAttackHandler,  # Importa el manejador para ataques a distancia en área.
     SingleRangedAttackHandler,  # Importa el manejador para ataques a distancia individuales.
 )
 
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
     from entities.entity import (
         Actor,
@@ -51,7 +51,7 @@ class Consumable(BaseComponent):
 
     parent: Item  # El ítem al que pertenece este componente.
 
-    def get_action(self, consumer: Actor) -> Optional[ActionOrHandler]:
+    def get_action(self, consumer: Actor) -> ActionOrHandler | None:
         """Devuelve la acción que este ítem puede realizar cuando se usa."""
         return actions.ItemAction(consumer, self.parent)
 
@@ -231,7 +231,7 @@ class DefensiveScrollConsumable(Consumable):
         self.defense_bonus = defense_bonus
         self.number_of_turns = number_of_turns
 
-    def get_action(self, consumer: Actor) -> Optional[ActionOrHandler]:
+    def get_action(self, consumer: Actor) -> ActionOrHandler | None:
         return actions.ItemAction(consumer, self.parent)
 
     def activate(self, action: actions.ItemAction) -> None:
@@ -249,7 +249,8 @@ class DefensiveScrollConsumable(Consumable):
         self.consume()
 
         self.engine.message_log.add_message(
-            f"{consumer.name} siente su piel endurecerse, ganando {self.defense_bonus} puntos de defensa durante {self.number_of_turns} turnos.",
+            f"{consumer.name} siente su piel endurecerse, ganando {self.defense_bonus} "
+            f"puntos de defensa durante {self.number_of_turns} turnos.",
             color.status_effect_applied,
         )
 
@@ -285,7 +286,7 @@ class ImmunityScrollConsumable(Consumable):
     def __init__(self, number_of_turns: int):
         self.number_of_turns = number_of_turns
 
-    def get_action(self, consumer: Actor) -> Optional[ActionOrHandler]:
+    def get_action(self, consumer: Actor) -> ActionOrHandler | None:
         return actions.ItemAction(consumer, self.parent)
 
     def activate(self, action: actions.ItemAction) -> None:

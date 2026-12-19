@@ -8,17 +8,20 @@ Así, cada objeto influye en las habilidades o estadísticas de los personajes q
 from __future__ import (
     annotations,
 )  # Se asegura de que las anotaciones de tipo que contienen referencias a clases se resuelvan correctamente.
+
 from typing import (
     TYPE_CHECKING,
 )  # Importamos TYPE_CHECKING para realizar comprobaciones de tipos solo durante la fase de desarrollo.
+
 from components.base_component import (
     BaseComponent,
 )  # Importamos la clase base 'BaseComponent' que sirve como clase base para todos los componentes en el sistema.
 from ui.equipment_types import (
     EquipmentType,
-)  # Importamos el enum 'EquipmentType' que define los diferentes tipos de equipo que puede existir (arma, armadura, etc.)
+)  # Importamos el enum 'EquipmentType' que define los tipos de equipo (arma, armadura, etc.)
 
-# Importación condicional para la clase 'Item', que solo ocurre en la fase de comprobación de tipos, mejorando la eficiencia en tiempo de ejecución.
+# Importación condicional para la clase 'Item', que solo ocurre en la fase de comprobación de
+# tipos, mejorando la eficiencia en tiempo de ejecución.
 if TYPE_CHECKING:
     from entities.entity import (
         Item,

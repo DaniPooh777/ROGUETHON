@@ -13,8 +13,10 @@ import lzma
 import pickle
 import struct
 
-import core.tile_types as tile_types
+import pytest
+
 import core.savegame as savegame
+import core.tile_types as tile_types
 from components.ai import BaseAI
 from components.equipment import Equipment
 from components.fighter import Fighter
@@ -23,7 +25,6 @@ from components.level import Level
 from core.engine import Engine
 from core.game_map import GameMap
 from entities.entity import Actor
-import pytest
 
 
 def make_player(x=5, y=5):

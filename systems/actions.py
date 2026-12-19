@@ -1,22 +1,23 @@
 """
-Este módulo define las diferentes acciones que los actores pueden realizar en el juego, como moverse, atacar, recoger objetos, etc.
+Este módulo define las diferentes acciones que los actores pueden realizar en el juego, como
+moverse, atacar, recoger objetos, etc.
 Cada acción está representada por una clase que hereda de la clase base Action.
 """
 
 from __future__ import (
     annotations,
 )  # Permite usar anotaciones de tipo en clases antes de su definición completa.
+
 import random  # Generación de números aleatorios (tiradas de golpe cuerpo a cuerpo).
 from typing import (
-    Optional,
-    Tuple,
     TYPE_CHECKING,
 )  # Importa herramientas para la comprobación de tipos y anotaciones.
 
-from ui import colors as color  # Módulo para manejar colores en los mensajes
 import core.exceptions as exceptions  # Excepciones personalizadas para manejar errores en el juego
+from ui import colors as color  # Módulo para manejar colores en los mensajes
 
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
     from core.engine import Engine  # La clase Engine, que maneja la lógica del juego
     from entities.entity import (
@@ -78,7 +79,7 @@ class ItemAction(Action):
     """Acción que involucra el uso de un objeto en el juego, como un consumible o un equipo."""
 
     def __init__(
-        self, entity: Actor, item: Item, target_xy: Optional[Tuple[int, int]] = None
+        self, entity: Actor, item: Item, target_xy: tuple[int, int] | None = None
     ):
         super().__init__(entity)  # Llama al constructor de la clase base
         self.item = item  # El objeto con el que se interactúa
@@ -90,7 +91,7 @@ class ItemAction(Action):
         self.target_xy = target_xy  # Asigna la ubicación objetivo
 
     @property
-    def target_actor(self) -> Optional[Actor]:
+    def target_actor(self) -> Actor | None:
         """Devuelve el actor en la ubicación de destino de esta acción."""
         return self.engine.game_map.get_actor_at_location(
             *self.target_xy
@@ -166,7 +167,7 @@ class ActionWithDirection(Action):
         self.dy = dy  # Desplazamiento en Y
 
     @property
-    def dest_xy(self) -> Tuple[int, int]:
+    def dest_xy(self) -> tuple[int, int]:
         """Devuelve la ubicación de destino de esta acción (desplazamiento calculado)."""
         return (
             self.entity.x + self.dx,
@@ -174,14 +175,14 @@ class ActionWithDirection(Action):
         )  # Calcula la ubicación de destino
 
     @property
-    def blocking_entity(self) -> Optional[Entity]:
+    def blocking_entity(self) -> Entity | None:
         """Devuelve la entidad que bloquea la ubicación de destino."""
         return self.engine.game_map.get_blocking_entity_at_location(
             *self.dest_xy
         )  # Obtiene la entidad bloqueante
 
     @property
-    def target_actor(self) -> Optional[Actor]:
+    def target_actor(self) -> Actor | None:
         """Devuelve el actor en la ubicación de destino."""
         return self.engine.game_map.get_actor_at_location(
             *self.dest_xy
@@ -206,10 +207,9 @@ class MeleeAction(ActionWithDirection):
         if hit_roll > self.entity.fighter.hit_chance:
             # El ataque falla
             attack_desc = f"{self.entity.name.capitalize()} ataca a {target.name}."
-            if self.entity is self.engine.player:
-                attack_color = color.player_atk
-            else:
-                attack_color = color.enemy_atk
+            attack_color = (
+                color.player_atk if self.entity is self.engine.player else color.enemy_atk
+            )
             self.engine.message_log.add_message(
                 f"{attack_desc} Falla el ataque.", attack_color
             )
@@ -219,10 +219,9 @@ class MeleeAction(ActionWithDirection):
 
         attack_desc = f"{self.entity.name.capitalize()} ataca a {target.name}."
         # Define el color de la acción de ataque según si es el jugador o un enemigo
-        if self.entity is self.engine.player:
-            attack_color = color.player_atk
-        else:
-            attack_color = color.enemy_atk
+        attack_color = (
+            color.player_atk if self.entity is self.engine.player else color.enemy_atk
+        )
 
         if damage > 0:
             # Si el daño es positivo, inflige el daño al objetivo

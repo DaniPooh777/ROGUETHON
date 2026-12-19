@@ -4,6 +4,7 @@ El hambre disminuye con cada acción y afecta la precisión y poder de ataque.
 """
 
 from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
 from components.base_component import BaseComponent

@@ -20,7 +20,6 @@ import pytest
 
 from components.consumable import (
     ConfusionConsumable,
-    Consumable,
     DefensiveScrollConsumable,
     FireballDamageConsumable,
     FoodConsumable,
@@ -44,7 +43,6 @@ from ui.equipment_types import EquipmentType
 from ui.input_handlers import SingleRangedAttackHandler
 from ui.message_log import MessageLog
 from ui.render_order import RenderOrder
-
 
 # ---------------------------------------------------------------------------
 # Test infrastructure: real components wired to a minimal headless engine.

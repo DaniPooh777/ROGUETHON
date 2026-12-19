@@ -13,16 +13,17 @@ SaveError para no filtrar errores crudos de lzma/pickle.
 from __future__ import (
     annotations,
 )  # Permite la anotación de tipos con clases que aún no están definidas.
-from typing import (
-    TYPE_CHECKING,
-)  # Importa TYPE_CHECKING para la comprobación de tipos en tiempo de desarrollo.
 
+import contextlib  # Para suprimir errores de limpieza best effort.
 import hashlib  # Para el checksum sha256 del cuerpo del archivo.
 import lzma  # Para comprimir y descomprimir el estado serializado.
 import os  # Para operaciones de sistema de archivos (fsync, replace, etc.).
 import pickle  # Para serializar y deserializar el motor.
 import struct  # Para empaquetar el número de versión.
 import tempfile  # Para crear el archivo temporal de la escritura atómica.
+from typing import (
+    TYPE_CHECKING,
+)  # Importa TYPE_CHECKING para la comprobación de tipos en tiempo de desarrollo.
 
 if TYPE_CHECKING:
     from core.engine import (
@@ -143,10 +144,8 @@ def save(engine: Engine, path: str) -> None:
             os.fsync(f.fileno())  # Fuerza la escritura física en disco.
         os.replace(tmp_path, path)  # Renombra atómicamente sobre el destino.
     except BaseException:
-        try:
-            os.remove(tmp_path)  # Limpieza best effort del archivo temporal.
-        except OSError:
-            pass  # Nada más que limpiar si el temporal ya no existe.
+        with contextlib.suppress(OSError):  # Limpieza best effort del archivo temporal.
+            os.remove(tmp_path)  # Nada más que limpiar si el temporal ya no existe.
         raise
 
 

@@ -37,15 +37,4 @@ target-version = "py310"
 exclude = ["build", "dist", "saves", "venv", ".venv", "sdd", ".atl"]
 
 [tool.ruff.lint]
-# Gate minimo que pasa hoy: errores de sintaxis y nombres indefinidos/imports rotos.
-# E501/I001/UP*/SIM* y los avisos de abajo quedan fuera hasta limpiar el baseline
-# (273 hallazgos al momento de configurar esto); al arreglarlos, sacar el ignore.
-select = ["E4", "E7", "E9", "F"]
-ignore = [
-    "F401", # imports sin usar en modulos existentes
-    "F402", # import shadowed por variable de loop (systems/rendering.py)
-    "F541", # f-strings sin placeholders
-    "F811", # redefiniciones de nombres a nivel modulo (core/setup_game.py)
-    "F821", # anotacion ActionOrHandler sin importar (ui/debug_menu.py)
-    "F841", # variables locales sin usar
-]
+select = ["E", "F", "I", "B", "UP", "SIM"]

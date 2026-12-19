@@ -9,10 +9,11 @@ con estos cambios (por ejemplo, cuando un ítem es equipado o desequipado).
 from __future__ import (
     annotations,
 )  # Se asegura de que las anotaciones de tipo que contienen referencias a clases se resuelvan correctamente.
+
 from typing import (
-    Optional,
     TYPE_CHECKING,
 )  # Importa las herramientas necesarias para anotaciones de tipo condicional y opcional.
+
 from components.base_component import (
     BaseComponent,
 )  # Importa la clase base para los componentes de entidad.
@@ -20,7 +21,8 @@ from ui.equipment_types import (
     EquipmentType,
 )  # Importa el tipo de equipo para diferenciar armas y armaduras.
 
-# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
+# Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
+# no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
     from entities.entity import (
         Actor,
@@ -33,7 +35,7 @@ class Equipment(BaseComponent):
 
     parent: Actor  # Se refiere al actor que tiene este componente de equipo.
 
-    def __init__(self, weapon: Optional[Item] = None, armor: Optional[Item] = None):
+    def __init__(self, weapon: Item | None = None, armor: Item | None = None):
         """
         Inicializa el equipo con un arma y/o una armadura opcionales.
 

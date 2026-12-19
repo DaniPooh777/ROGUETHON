@@ -7,23 +7,25 @@ También implementa funcionalidades como curar al actor, recibir daño, activar 
 from __future__ import (
     annotations,
 )  # Permite usar anotaciones de tipo con cadenas para clases no definidas aún.
+
+import os  # Importa el módulo 'os' para manejar operaciones del sistema de archivos.
 from typing import (
     TYPE_CHECKING,
 )  # Importa TYPE_CHECKING para importaciones que solo se usan en la verificación de tipos.
+
 from components.base_component import (
     BaseComponent,
 )  # Importa la clase BaseComponent, de la que hereda Fighter.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
+from ui import (
+    colors as color,
+)  # Importa el módulo 'color' que gestiona los colores para los mensajes de log.
 from ui.render_order import (
     RenderOrder,
 )  # Importa el enum RenderOrder para controlar el orden de renderización de los actores.
 
-from ui import (
-    colors as color,
-)  # Importa el módulo 'color' que gestiona los colores para los mensajes de log.
-import os  # Importa el módulo 'os' para manejar operaciones del sistema de archivos.
-from core import paths  # Rutas de archivos independientes del directorio de trabajo.
-
-# Importación condicional para la clase 'Item', que solo ocurre en la fase de comprobación de tipos, mejorando la eficiencia en tiempo de ejecución.
+# Importación condicional para la clase 'Item', que solo ocurre en la fase de comprobación de
+# tipos, mejorando la eficiencia en tiempo de ejecución.
 if TYPE_CHECKING:
     from entities.entity import (
         Actor,

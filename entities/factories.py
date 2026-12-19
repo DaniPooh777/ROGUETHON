@@ -1,19 +1,20 @@
 """
-Este módulo define las fábricas de entidades, incluyendo actores (jugadores y enemigos) y objetos (consumibles y equipables).
+Este módulo define las fábricas de entidades, incluyendo actores (jugadores y enemigos) y
+objetos (consumibles y equipables).
 Cada entidad tiene atributos específicos como IA, equipo, inventario y nivel.
 """
 
-from components.ai import HostileEnemy, RangedEnemy, MimicAI, DragonAI  # AI para enemigos hostiles.
 from components import (
     consumable,
     equippable,
 )  # Importa componentes de consumibles y equipables.
-from components.fighter import Fighter  # Importa la clase Fighter (luchador).
-from components.inventory import Inventory  # Importa la clase Inventory (inventario).
-from components.hunger import Hunger  # Importa la clase Hunger (hambre).
-from entities.entity import Actor, Item  # Importa las clases Actor y Item.
-from components.level import Level  # Importa la clase Level (nivel).
+from components.ai import DragonAI, HostileEnemy, MimicAI, RangedEnemy  # AI para enemigos hostiles.
 from components.equipment import Equipment  # Importa la clase Equipment (equipo).
+from components.fighter import Fighter  # Importa la clase Fighter (luchador).
+from components.hunger import Hunger  # Importa la clase Hunger (hambre).
+from components.inventory import Inventory  # Importa la clase Inventory (inventario).
+from components.level import Level  # Importa la clase Level (nivel).
+from entities.entity import Actor, Item  # Importa las clases Actor y Item.
 
 # Se crea el objeto player, un actor que representa al jugador.
 player = Actor(

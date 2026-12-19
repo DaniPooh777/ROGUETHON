@@ -1,32 +1,26 @@
 """
 Este módulo genera mapas de mazmorras y coloca entidades como monstruos y objetos en el juego.
-Proporciona funciones para crear salas, túneles, habitaciones secretas y gestionar probabilidades de aparición de entidades.
+Proporciona funciones para crear salas, túneles, habitaciones secretas y gestionar
+probabilidades de aparición de entidades.
 """
 
 from __future__ import (
     annotations,
 )  # Permite la postergación de las anotaciones de tipo para evitar problemas con clases definidas más tarde.
-from components.equippable import (
-    ChainMail,
-)  # Importa la clase ChainMail para el equipo.
+
+import random  # Se importa para generar números aleatorios.
+from collections.abc import Iterator  # Importación de tipos para la comprobación de tipos.
+from typing import (
+    TYPE_CHECKING,
+)
+
+import tcod  # Importa la biblioteca tcod para gráficos y operaciones relacionadas con el juego.
+
+import core.tile_types as tile_types  # Importa los tipos de tiles del juego, como el suelo, las paredes, etc.
+import entities.factories as entity_factories  # Importa las fábricas de entidades (pociones, monstruos, etc.).
 from core.game_map import (
     GameMap,
 )  # Importa la clase GameMap, que maneja el mapa del juego.
-from typing import (
-    Iterator,
-    List,
-    Tuple,
-    TYPE_CHECKING,
-    Dict,
-    Union,
-    Optional,
-)  # Importación de tipos para la comprobación de tipos.
-
-import tcod  # Importa la biblioteca tcod para gráficos y operaciones relacionadas con el juego.
-import random  # Se importa para generar números aleatorios.
-import math  # Se importa para cálculos matemáticos.
-import entities.factories as entity_factories  # Importa las fábricas de entidades, donde se definen las entidades como pociones, monstruos, etc.
-import core.tile_types as tile_types  # Importa los tipos de tiles del juego, como el suelo, las paredes, etc.
 
 # Definición de tipos de habitaciones (antes de las clases para forward reference)
 if TYPE_CHECKING:
@@ -37,7 +31,7 @@ if TYPE_CHECKING:
     class RectangularRoom:
         def __init__(self, x: int, y: int, width: int, height: int): ...
         @property
-        def center(self) -> Tuple[int, int]: ...
+        def center(self) -> tuple[int, int]: ...
         @property
         def x1(self) -> int: ...
         @property
@@ -46,7 +40,7 @@ if TYPE_CHECKING:
         def y1(self) -> int: ...
         @property
         def y2(self) -> int: ...
-        def intersects(self, other: "Room") -> bool: ...
+        def intersects(self, other: Room) -> bool: ...
 
 
 # Definición de los máximos posibles de ítems por nivel de piso.
@@ -65,7 +59,7 @@ max_monsters_by_floor = [
 ]
 
 # Probabilidades de que ciertos ítems aparezcan en niveles específicos.
-item_chances: Dict[int, List[Tuple[Entity, int]]] = {
+item_chances: dict[int, list[tuple[Entity, int]]] = {
     0: [
         (entity_factories.health_potion, 35)
     ],  # 35% de probabilidad de poción de salud.
@@ -101,7 +95,7 @@ item_chances: Dict[int, List[Tuple[Entity, int]]] = {
 }
 
 # Probabilidades de que ciertos monstruos aparezcan en niveles específicos.
-enemy_chances: Dict[int, List[Tuple[Entity, int]]] = {
+enemy_chances: dict[int, list[tuple[Entity, int]]] = {
     1: [(entity_factories.rata, 100)],  # Solo ratas en el nivel 1.
     2: [
         (entity_factories.rata, 50),  # 50% de probabilidad de rata en el nivel 2.
@@ -126,7 +120,7 @@ enemy_chances: Dict[int, List[Tuple[Entity, int]]] = {
 }
 
 # Probabilidades de que comida aparezca en niveles específicos.
-food_chances: Dict[int, List[Tuple[Entity, int]]] = {
+food_chances: dict[int, list[tuple[Entity, int]]] = {
     1: [
         (entity_factories.apple, 45),
         (entity_factories.bread, 35),
@@ -158,7 +152,7 @@ food_chances: Dict[int, List[Tuple[Entity, int]]] = {
 
 # Función para obtener el valor máximo de ítems o monstruos por nivel de piso.
 def get_max_value_for_floor(
-    weighted_chances_by_floor: List[Tuple[int, int]], floor: int
+    weighted_chances_by_floor: list[tuple[int, int]], floor: int
 ) -> int:
     """Obtiene el valor máximo permitido para un piso dado."""
     current_value = 0
@@ -172,10 +166,10 @@ def get_max_value_for_floor(
 
 # Función para obtener una lista de entidades aleatorias con una probabilidad ponderada.
 def get_entities_at_random(
-    weighted_chances_by_floor: Dict[int, List[Tuple[Entity, int]]],
+    weighted_chances_by_floor: dict[int, list[tuple[Entity, int]]],
     number_of_entities: int,
     floor: int,
-) -> List[Entity]:
+) -> list[Entity]:
     """Obtiene una lista de entidades aleatorias basadas en probabilidades ponderadas."""
     entity_weighted_chances = {}
 
@@ -208,7 +202,7 @@ class RectangularRoom:
         self.y2 = y + height  # Coordenada Y final de la sala.
 
     @property
-    def center(self) -> Tuple[int, int]:
+    def center(self) -> tuple[int, int]:
         """Devuelve el centro de la sala."""
         center_x = int((self.x1 + self.x2) / 2)
         center_y = int((self.y1 + self.y2) / 2)
@@ -216,7 +210,7 @@ class RectangularRoom:
         return center_x, center_y
 
     @property
-    def inner(self) -> Tuple[slice, slice]:
+    def inner(self) -> tuple[slice, slice]:
         """Devuelve el área interna de la sala como un índice de arreglo 2D."""
         return slice(self.x1 + 1, self.x2), slice(self.y1 + 1, self.y2)
 
@@ -239,7 +233,7 @@ class CircularRoom:
         self.radius_y = radius_y  # Radio en Y (semieje menor)
 
     @property
-    def center(self) -> Tuple[int, int]:
+    def center(self) -> tuple[int, int]:
         return self.center_x, self.center_y
 
     @property
@@ -280,7 +274,7 @@ class CircularRoom:
         ry = max(self.radius_y - 1, 1) ** 2
         return dx / rx + dy / ry <= 1
 
-    def get_inner_tiles(self) -> List[Tuple[int, int]]:
+    def get_inner_tiles(self) -> list[tuple[int, int]]:
         """Devuelve una lista de coordenadas de los tiles internos de la sala."""
         tiles = []
         for x in range(self.x1 + 1, self.x2):
@@ -302,7 +296,7 @@ class LShapedRoom:
         self.orientation = orientation  # "NE", "SE", "NW", "SW"
 
     @property
-    def center(self) -> Tuple[int, int]:
+    def center(self) -> tuple[int, int]:
         center_x = int((self.x1 + self.x2) / 2)
         center_y = int((self.y1 + self.y2) / 2)
         return center_x, center_y
@@ -315,7 +309,7 @@ class LShapedRoom:
             and self.y2 >= other.y1
         )
 
-    def get_inner_tiles(self) -> List[Tuple[int, int]]:
+    def get_inner_tiles(self) -> list[tuple[int, int]]:
         """Devuelve los tiles internos de la sala en L."""
         tiles = []
         w = self.x2 - self.x1
@@ -370,7 +364,7 @@ class TShapedRoom:
         self.orientation = orientation  # "up", "down", "left", "right"
 
     @property
-    def center(self) -> Tuple[int, int]:
+    def center(self) -> tuple[int, int]:
         center_x = int((self.x1 + self.x2) / 2)
         center_y = int((self.y1 + self.y2) / 2)
         return center_x, center_y
@@ -383,7 +377,7 @@ class TShapedRoom:
             and self.y2 >= other.y1
         )
 
-    def get_inner_tiles(self) -> List[Tuple[int, int]]:
+    def get_inner_tiles(self) -> list[tuple[int, int]]:
         """Devuelve los tiles internos de la sala en T."""
         tiles = []
         w = self.x2 - self.x1
@@ -429,7 +423,7 @@ class TShapedRoom:
 
 
 # TipoUnion para cualquier tipo de habitación
-Room = Union[RectangularRoom, CircularRoom, LShapedRoom, TShapedRoom]
+Room = RectangularRoom | CircularRoom | LShapedRoom | TShapedRoom
 
 
 # Función que coloca entidades (monstruos y objetos) en una sala.
@@ -442,16 +436,16 @@ def place_entities(room: Room, dungeon: GameMap, floor_number: int) -> None:
         0, get_max_value_for_floor(max_items_by_floor, floor_number)
     )
 
-    monsters: List[Entity] = get_entities_at_random(
+    monsters: list[Entity] = get_entities_at_random(
         enemy_chances, number_of_monsters, floor_number
     )
-    items: List[Entity] = get_entities_at_random(
+    items: list[Entity] = get_entities_at_random(
         item_chances, number_of_items, floor_number
     )
     
     # Agregar comida (1-2 items de comida por habitación)
     number_of_food = random.randint(1, 2)
-    food: List[Entity] = get_entities_at_random(
+    food: list[Entity] = get_entities_at_random(
         food_chances, number_of_food, floor_number
     )
     items.extend(food)
@@ -468,9 +462,10 @@ def place_entities(room: Room, dungeon: GameMap, floor_number: int) -> None:
 
     for entity in monsters + items:
         # DRAGON ONCE PER FLOOR: No puede haber más de un dragón por piso
-        if entity is entity_factories.dragon:
-            if any(e.name == "Dragon" for e in dungeon.entities if hasattr(e, 'name')):
-                continue  # Saltar, ya hay un dragón en este piso
+        if entity is entity_factories.dragon and any(
+            e.name == "Dragon" for e in dungeon.entities if hasattr(e, 'name')
+        ):
+            continue  # Saltar, ya hay un dragón en este piso
 
         for _ in range(10):  # Intenta encontrar una posición válida hasta 10 veces.
             if valid_tiles:
@@ -483,7 +478,7 @@ def place_entities(room: Room, dungeon: GameMap, floor_number: int) -> None:
 
 
 # Función para encontrar el punto de conexión en el borde de una habitación (con offset de 2 tiles)
-def get_room_connection_point(room: Room, target: Tuple[int, int]) -> Tuple[int, int]:
+def get_room_connection_point(room: Room, target: tuple[int, int]) -> tuple[int, int]:
     """Devuelve un punto en el borde de la habitación, a 2 tiles de distancia de la pared."""
     rx, ry = room.center
     tx, ty = target
@@ -509,10 +504,10 @@ def get_room_connection_point(room: Room, target: Tuple[int, int]) -> Tuple[int,
 
 # Función para generar un túnel en forma de L entre dos puntos dados.
 def tunnel_between(
-    start: Tuple[int, int],
-    end: Tuple[int, int],
-    avoid_rooms: Optional[List[Room]] = None,
-) -> Iterator[Tuple[int, int]]:
+    start: tuple[int, int],
+    end: tuple[int, int],
+    avoid_rooms: list[Room] | None = None,
+) -> Iterator[tuple[int, int]]:
     """Devuelve un túnel en forma de L entre dos puntos dados, evitando intersectear con otras habitaciones."""
     x1, y1 = start
     x2, y2 = end
@@ -561,7 +556,7 @@ def tunnel_between(
 # Función para generar habitaciones secretas conectadas a las habitaciones existentes.
 def generate_secret_rooms(
     dungeon: GameMap,
-    rooms: List[Room],
+    rooms: list[Room],
     num_secrets: int,
     width: int = 6,
     height: int = 6,
@@ -698,7 +693,7 @@ def generate_dungeon(
     player = engine.player  # Obtiene al jugador.
     dungeon = GameMap(engine, map_width, map_height, entities=[player])
 
-    rooms: List[Room] = []  # Lista para almacenar las salas generadas.
+    rooms: list[Room] = []  # Lista para almacenar las salas generadas.
     center_of_last_room = (0, 0)  # Centro de la última sala generada.
 
     for _ in range(max_rooms):

@@ -4,15 +4,11 @@ Proporciona clases para manejar mensajes individuales y un log completo de mensa
 Los mensajes pueden apilarse si son repetitivos y se renderizan en una región específica de la consola.
 """
 
-from typing import (
-    Iterable,
-    List,
-    Reversible,
-    Tuple,
-)  # Importaciones necesarias para anotaciones de tipo.
-
 import textwrap  # Se importa para poder ajustar el texto a un ancho determinado.
+from collections.abc import Iterable, Reversible  # Importaciones necesarias para anotaciones de tipo.
+
 import tcod  # Importa la biblioteca tcod, que se utiliza para la consola y gráficos del juego.
+
 from ui import (
     colors as color,
 )  # Importa un módulo de colores que se utilizará en la visualización de los mensajes.
@@ -20,7 +16,7 @@ from ui import (
 
 # Clase que representa un mensaje individual en el log.
 class Message:
-    def __init__(self, text: str, fg: Tuple[int, int, int]):
+    def __init__(self, text: str, fg: tuple[int, int, int]):
         self.plain_text = text  # El texto plano del mensaje.
         self.fg = fg  # El color del texto en formato RGB.
         self.count = 1  # Un contador para saber cuántas veces se repite este mensaje (útil para apilar).
@@ -36,12 +32,12 @@ class Message:
 # Clase que maneja el registro y renderizado de los mensajes.
 class MessageLog:
     def __init__(self) -> None:
-        self.messages: List[Message] = []  # Lista para almacenar los mensajes.
+        self.messages: list[Message] = []  # Lista para almacenar los mensajes.
 
     def add_message(
         self,
         text: str,
-        fg: Tuple[int, int, int] = color.white,
+        fg: tuple[int, int, int] = color.white,
         *,
         stack: bool = True,
     ) -> None:

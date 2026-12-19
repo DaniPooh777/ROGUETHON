@@ -3,7 +3,8 @@ Este módulo define el orden de renderizado de las entidades en el juego.
 El orden determina qué entidades se dibujan sobre otras en la consola.
 """
 
-from enum import auto, Enum # Importa la clase Enum para definir enumeraciones.
+from enum import Enum, auto  # Importa la clase Enum para definir enumeraciones.
+
 
 # Clase que define el orden de renderizado de las entidades.
 class RenderOrder(Enum):

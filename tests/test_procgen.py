@@ -369,7 +369,7 @@ def test_generate_dungeon_pins_global_seed_invariants():
     assert len(rooms) > 0
     # Every room lies inside the map bounds with the generator's own margins.
     for x1, y1, x2, y2 in rooms:
-        assert 1 <= x1 and 1 <= y1
+        assert 1 <= x1 and 1 <= y1  # noqa: SIM300  # Se conserva el texto original del test.
         assert x2 <= dungeon.width - 1 and y2 <= dungeon.height - 1
     # No two rooms overlap (same bbox semantics the generator enforces).
     for i, (ax1, ay1, ax2, ay2) in enumerate(rooms):
