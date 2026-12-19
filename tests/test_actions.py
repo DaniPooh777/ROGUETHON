@@ -5,12 +5,10 @@ public interface (Action.perform), using the real Engine/GameMap/components and
 a tcod context stub (Engine is constructed with context=None, console=None, so
 no tcod display is ever initialized).
 
-Known bugs intentionally NOT pinned here (they get fixed in the next phase):
-  - core/engine.py increment_turn is never called in normal play, so no test
-    asserts turn_count advancement from an action.
-  - core/exceptions.py PlayerDied is never raised, so no test asserts it.
-  - components/fighter.py die() grants xp to engine.player.level even when the
-    dying actor is the player; only enemy deaths are exercised here.
+Those historical gaps were fixed in Fase 1 and are pinned elsewhere:
+  - turn_count advancement from an action: tests/test_engine_turn.py.
+  - player death, xp guard and the resolved save path: tests/test_death_and_save.py.
+Only enemy deaths are exercised here.
 """
 
 import random

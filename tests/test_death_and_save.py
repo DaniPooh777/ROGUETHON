@@ -141,7 +141,12 @@ def test_only_core_paths_hardcodes_the_save_file_name():
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) and SAVE_NAME in node.value:
+            if not isinstance(node, ast.Constant):
+                continue
+            value = node.value
+            if isinstance(value, bytes):
+                value = value.decode("utf-8", errors="replace")
+            if isinstance(value, str) and SAVE_NAME in value:
                 offenders.append(f"{relative}:{node.lineno}")
 
     assert offenders == []

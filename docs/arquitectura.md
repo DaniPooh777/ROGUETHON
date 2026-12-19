@@ -1,0 +1,168 @@
+# Arquitectura de ROGUETHON
+
+Mapa de la estructura del proyecto y del flujo de ejecución, con referencias al código
+(`ruta:línea`) verificadas contra el repositorio.
+
+## 1. Estructura y dependencias entre módulos
+
+```mermaid
+flowchart TB
+    subgraph entrada["Entrada y ciclo de vida"]
+        main["main.py<br/>Bucle principal: render, eventos, guardado<br/>main.py:41"]
+        setup["setup_game<br/>Menú principal, nueva partida, carga<br/>core/setup_game.py:227"]
+    end
+
+    subgraph ui["Interfaz (ui/)"]
+        input["input_handlers<br/>Teclas → acciones y pantallas<br/>ui/input_handlers.py:74"]
+        debug["debug_menu<br/>Menú F1: pisos, stats, god mode<br/>ui/debug_menu.py:30"]
+        log["message_log<br/>Registro de mensajes<br/>ui/message_log.py:33"]
+    end
+
+    subgraph core["Núcleo (core/)"]
+        engine["Engine<br/>Turnos, FOV, enemigos, guardado<br/>core/engine.py:42"]
+        world["GameMap / GameWorld<br/>Mapa por piso y generación<br/>core/game_map.py:33"]
+    end
+
+    subgraph systems["Sistemas (systems/)"]
+        procgen["procgen<br/>Salas, túneles, secretas, spawns<br/>systems/procgen.py:684"]
+        actions["actions<br/>Mover, atacar, recoger, equipar<br/>systems/actions.py:30"]
+        rendering["rendering<br/>HUD, efectos, nombres bajo el cursor<br/>systems/rendering.py:54"]
+    end
+
+    subgraph entities_g["Entidades (entities/)"]
+        entity["Entity / Actor / Item<br/>Modelo base con componentes<br/>entities/entity.py:38"]
+        factories["factories<br/>Plantillas de enemigos e ítems<br/>entities/factories.py:19"]
+    end
+
+    subgraph comps["Componentes (components/)"]
+        ai["IA de enemigos<br/>Hostil, confundido, ranged, mimic, dragón<br/>components/ai.py:83"]
+        fighter["Fighter<br/>HP, defensa, poder, muerte<br/>components/fighter.py:35"]
+        level["Level<br/>Experiencia y nivel<br/>components/level.py:22"]
+        inv["Inventory / Equipment<br/>Inventario y ranuras<br/>components/inventory.py:29"]
+        consumable["Consumable<br/>Pociones y pergaminos<br/>components/consumable.py:49"]
+        hunger["Hunger<br/>Hambre y penalizaciones<br/>components/hunger.py:16"]
+    end
+
+    save[("savegame.sav<br/>formato v1: cabecera + sha256 + pickle/LZMA")]
+
+    main -->|"Abre el menú principal"| setup
+    main -->|"Despacha eventos de teclado"| input
+    main -->|"Renderiza y procesa tareas por frame"| engine
+    setup -->|"Crea o carga el Engine"| engine
+    setup -->|"Construye el GameWorld"| world
+    setup -->|"Copia jugador e ítems iniciales"| factories
+    setup -->|"Abre MainGameEventHandler"| input
+    input -->|"Convierte teclas en Action"| actions
+    input -->|"Ejecuta turnos y recalcula FOV"| engine
+    input -->|"Abre el menú de debug"| debug
+    input -->|"Agrega mensajes al log"| log
+    debug -->|"Modifica piso y estadísticas"| engine
+    engine -->|"Ejecuta el turno de cada enemigo"| ai
+    engine -->|"Delega el dibujo del HUD"| rendering
+    engine -->|"Lee mapa y campo de visión"| world
+    engine -->|"Serializa el estado al guardar"| save
+    ai -->|"Usa acciones para moverse y atacar"| actions
+    actions -->|"Mueve actores y cambia de piso"| world
+    actions -->|"Aplica daño y muerte"| fighter
+    actions -->|"Recoge, suelta y equipa ítems"| inv
+    actions -->|"Activa pociones y pergaminos"| consumable
+    actions -->|"Suma experiencia al matar"| level
+    world -->|"Genera cada piso nuevo"| procgen
+    procgen -->|"Instancia enemigos e ítems"| factories
+    procgen -->|"Construye el GameMap"| world
+    world -->|"Contiene actores e ítems"| entity
+    entity -->|"Cada Actor hospeda su IA"| ai
+    entity -->|"Expone components como Fighter"| fighter
+    entity -->|"Expone components como Inventory"| inv
+```
+
+## 2. Ciclo de un turno
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as Jugador
+    participant M as main.py
+    participant H as MainGameEventHandler
+    participant A as Action (systems/actions.py)
+    participant E as Engine
+    participant IA as IA de enemigos
+    participant R as Rendering
+
+    U->>M: Tecla (KeyDown)
+    M->>H: handle_events(event)
+    H->>H: ev_keydown → elige Action o handler
+    H->>A: action.perform()
+    alt Acción imposible
+        A-->>H: raise Impossible
+        H->>H: registra en el log y no pasa turno
+    else Acción válida
+        A->>E: muta el estado (mapa, componentes)
+        H->>H: player.fighter.on_turn_end() + hunger.on_turn_end()
+        H->>E: handle_enemy_turns()
+        E->>IA: ai.perform() por cada enemigo
+        H->>E: update_fov() + update_visited_rooms()
+    end
+    M->>E: on_render(console)
+    E->>R: barras, nivel, efectos, nombres bajo el cursor
+    M->>U: context.present(console)
+```
+
+Flujo resumido: **tecla → `Action.perform()` → `on_turn_end()` → turnos enemigos →
+FOV → salas visitadas → render**.
+
+## 3. Tour paso a paso
+
+1. **Arranque y bucle principal** (`main.py:41`) — Carga el tileset, abre el contexto
+   `tcod` 80×50 y cicla `on_render` → `context.present` → `process_scheduled_tasks` →
+   espera de eventos. Intercepta `ESC` (guarda y vuelve al menú) y `Quit` (guarda si el
+   jugador vive).
+2. **Menú y partida** (`core/setup_game.py:227`) — `MainMenu`: `N` nueva partida,
+   `C` continuar (`load_game`), `L` leyenda, `K` controles, `Q`/`ESC` salir.
+   `new_game` (línea 48) arma `Engine` + `GameWorld` 80×43 con salas de 6–10, genera
+   piso, calcula FOV y equipa daga y armadura de cuero.
+3. **El Engine** (`core/engine.py:42`) — Estado completo del juego (jugador, mapa,
+   mundo, log, turno) y coordinación de turnos enemigos, FOV, render y guardado.
+4. **Generación procedural** (`systems/procgen.py:684`) — Salas rectangulares,
+   circulares, en L y en T (25 % cada tipo), túneles en L con Bresenham, salas secretas
+   (0–1, desde el piso 5 hasta 2) y spawns por tablas de piso. Escaleras en el centro de
+   la última sala.
+5. **La tecla se vuelve Action** (`ui/input_handlers.py:803`) — Mapeo de teclas:
+   movimiento `BumpAction`, `G` recoger, `I` inventario, `F` soltar, `C` personaje,
+   `H` historial, `/` examinar, `E` escaleras, `F1` debug.
+6. **Ciclo de un turno** (`ui/input_handlers.py:780`) — `perform()` →
+   `on_turn_end()` (Fighter, Hunger) → `handle_enemy_turns()` → `update_fov()` →
+   `update_visited_rooms()`. Si la acción es imposible no pasa el turno.
+7. **Acciones** (`systems/actions.py:30`) — `BumpAction` decide `MeleeAction` o
+   `MovementAction`; `PickupAction`, `ItemAction`/`DropItem`, `EquipAction`,
+   `WaitAction`, `TakeStairsAction`.
+8. **Entidades y componentes** (`entities/entity.py:38`) — `Entity` → `Actor`/`Item`
+   armados con `Fighter`, `Level`, `Inventory`/`Equipment`, `Consumable`, `Hunger` e IA.
+9. **IA** (`components/ai.py:83`) — `HostileEnemy` (pathfinding, huida al 50 % de vida,
+   retorno tras 10 turnos sin ver al jugador), `ConfusedEnemy`, `RangedEnemy`,
+   `MimicAI`, `DragonAI`.
+10. **Render** (`systems/rendering.py:54`) — `GameMap.render` + `message_log` + barras
+    de vida/XP, nivel, efectos activos y nombres bajo el cursor.
+11. **Guardado y muerte** (`core/engine.py:163`) — `save_as` delega en
+    `core/savegame.py` (formato v1: `RTNSAVE\0` + versión + sha256 + `pickle`/`LZMA` en
+    `savegame.sav`, escritura atómica con `os.replace`); `setup_game.load_game` acepta
+    también los `.sav` legacy sin cabecera; `Fighter.die` borra el archivo resuelto por
+    `core/paths.py` al morir el jugador.
+
+## 4. Hallazgos del análisis
+
+Estado al día (`main` en `16f44bb`, 272 tests, ruff limpio):
+
+- `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
+  (`ui/input_handlers.py:160` y `:780`), así que `turn_count` avanza y
+  `schedule_task`/`process_scheduled_tasks` tienen efecto; las acciones imposibles no
+  consumen turno. `PlayerDied` ya no existe: la muerte se detecta por `is_alive` y lleva
+  a `GameOverEventHandler`.
+- El guardado vive en `core/savegame.py` y la ruta en `core/paths.py`. El formato v1
+  sigue usando `pickle` al cargar: un `.sav` ajeno es superficie de ejecución de código,
+  pendiente de rediseño.
+- Duplicación conocida, no bloqueante: percepción/huida casi idénticas entre
+  `HostileEnemy` y `RangedEnemy` (`components/ai.py:83` vs `:263`) y las cuatro clases
+  de sala repitiendo `intersects`/`get_inner_tiles` (`systems/procgen.py:197-455`).
+- Cobertura pendiente: `MainMenu`, `get_player_name`, `fade_to_black` y la rama `N` de
+  `GameOverEventHandler` (`core/setup_game.py:227+`).

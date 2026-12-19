@@ -220,8 +220,10 @@ def test_valid_envelope_with_non_engine_payload_raises_saveerror():
         savegame.loads(envelope)
 
 
+# geteuid no existe en Windows: alli el test corre y chmod marca el archivo de solo
+# lectura, que es exactamente lo que el guard de save() debe rechazar.
 @pytest.mark.skipif(
-    os.geteuid() == 0,
+    getattr(os, "geteuid", lambda: 1)() == 0,
     reason="root ignora los permisos de lectura/escritura de los archivos",
 )
 def test_save_refuses_to_overwrite_a_read_only_file(tmp_path):

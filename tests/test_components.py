@@ -5,13 +5,10 @@ inventory.py, equipment.py, equippable.py, hunger.py and consumable.py through
 their public interfaces. They are snapshots, not specifications: if a test here
 fails after a refactor, the behavior changed.
 
-Deliberately NOT pinned (known bugs scheduled for a fix):
-- core/engine.py increment_turn is never called, so turn_count never advances.
-- core/exceptions.py PlayerDied is never raised anywhere.
-- Fighter.die() grants xp to engine.player.level even when the dying actor IS
-  the player; the player-death branch of die() also deletes "savegame.sav"
-  relative to the CWD (components/fighter.py:76-79), so no test exercises the
-  player-death path (all die() tests use non-player actors).
+Historical gaps now fixed and pinned elsewhere: turn_count advancement
+(tests/test_engine_turn.py) and the player-death branch of die() including the
+resolved save path (tests/test_death_and_save.py). All die() tests here still
+use non-player actors.
 """
 
 from __future__ import annotations
