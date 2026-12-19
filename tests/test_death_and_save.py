@@ -7,6 +7,7 @@ Pinned behavior:
   - no module other than core.paths hardcodes the save file name.
 """
 
+import ast
 import pathlib
 
 import core.tile_types as tile_types
@@ -138,8 +139,9 @@ def test_only_core_paths_hardcodes_the_save_file_name():
             continue
         if relative.as_posix() == "core/paths.py":
             continue
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if f'"{SAVE_NAME}"' in line or f"'{SAVE_NAME}'" in line:
-                offenders.append(f"{relative}:{lineno}")
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and SAVE_NAME in node.value:
+                offenders.append(f"{relative}:{node.lineno}")
 
     assert offenders == []

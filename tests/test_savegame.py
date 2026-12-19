@@ -2,7 +2,9 @@
 
 Pinned behavior:
   - a save/load roundtrip preserves engine state and injects the passed context/console;
+  - save() restores the original context/console even when serialization fails;
   - saving is atomic: no `.tmp` leftovers and the old file survives a failed save;
+  - a read-only existing save file is never overwritten (PermissionError, file untouched);
   - legacy raw xz saves (pre-versioning) still load;
   - corrupted, truncated, newer-version or non-Engine payloads raise SaveError;
   - load() on a missing path raises the original FileNotFoundError.
@@ -10,6 +12,7 @@ Pinned behavior:
 
 import hashlib
 import lzma
+import os
 import pickle
 import struct
 
@@ -53,15 +56,18 @@ def test_save_then_load_roundtrip_preserves_state(tmp_path):
     player = make_player()
     engine = make_engine(player)
     engine.turn_count = 7
+    context, console = object(), object()
+    engine.context = context
+    engine.console = console
     path = tmp_path / "savegame-roundtrip.sav"
 
     savegame.save(engine, str(path))
 
-    # El motor guardado conserva su contexto y consola originales tras el guardado.
-    assert engine.context is None
-    assert engine.console is None
+    # El motor conserva exactamente sus objetos de contexto y consola tras el guardado
+    # (los guarda _body y los restaura en su finally).
+    assert engine.context is context
+    assert engine.console is console
 
-    context, console = object(), object()
     loaded = savegame.load(str(path), context, console)
 
     assert isinstance(loaded, Engine)
@@ -93,6 +99,61 @@ def test_failed_save_keeps_the_old_file_and_leaves_no_temp_files(tmp_path, monke
         raise RuntimeError("boom")
 
     monkeypatch.setattr(savegame.pickle, "dumps", boom)
+
+    with pytest.raises(RuntimeError):
+        savegame.save(engine, str(path))
+
+    assert path.read_bytes() == b"old-bytes"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_failed_serialization_restores_the_original_context_and_console(tmp_path, monkeypatch):
+    player = make_player()
+    engine = make_engine(player)
+    context, console = object(), object()
+    engine.context = context
+    engine.console = console
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(savegame.pickle, "dumps", boom)
+
+    with pytest.raises(RuntimeError):
+        savegame.save(engine, str(tmp_path / "savegame-restore.sav"))
+
+    assert engine.context is context
+    assert engine.console is console
+
+
+def test_failed_fsync_leaves_no_temp_files_and_keeps_the_old_file(tmp_path, monkeypatch):
+    player = make_player()
+    engine = make_engine(player)
+    path = tmp_path / "savegame-fsync.sav"
+    path.write_bytes(b"old-bytes")
+
+    def boom(*args, **kwargs):
+        raise OSError("fsync falla")
+
+    monkeypatch.setattr(savegame.os, "fsync", boom)
+
+    with pytest.raises(OSError):
+        savegame.save(engine, str(path))
+
+    assert path.read_bytes() == b"old-bytes"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_failed_replace_leaves_no_temp_files_and_keeps_the_old_file(tmp_path, monkeypatch):
+    player = make_player()
+    engine = make_engine(player)
+    path = tmp_path / "savegame-replace.sav"
+    path.write_bytes(b"old-bytes")
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(savegame.os, "replace", boom)
 
     with pytest.raises(RuntimeError):
         savegame.save(engine, str(path))
@@ -157,6 +218,29 @@ def test_valid_envelope_with_non_engine_payload_raises_saveerror():
 
     with pytest.raises(savegame.SaveError):
         savegame.loads(envelope)
+
+
+@pytest.mark.skipif(
+    os.geteuid() == 0,
+    reason="root ignora los permisos de lectura/escritura de los archivos",
+)
+def test_save_refuses_to_overwrite_a_read_only_file(tmp_path):
+    player = make_player()
+    engine = make_engine(player)
+    path = tmp_path / "savegame-readonly.sav"
+
+    savegame.save(engine, str(path))
+    original = path.read_bytes()
+    path.chmod(0o444)
+
+    try:
+        with pytest.raises(PermissionError):
+            savegame.save(engine, str(path))
+    finally:
+        path.chmod(0o644)  # Restaura el permiso para que tmp_path se pueda limpiar.
+
+    assert path.read_bytes() == original
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]
 
 
 def test_load_on_a_missing_path_raises_file_not_found(tmp_path):

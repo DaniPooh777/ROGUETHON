@@ -68,29 +68,37 @@ def dumps(engine: Engine) -> bytes:
     return header + body  # Cabecera + cuerpo.
 
 
-def loads(data: bytes) -> Engine:
-    """Decodifica bytes de una partida y devuelve el motor; lanza SaveError ante cualquier problema."""
+def _decode_engine(body: bytes, decode_error_prefix: str, invalid_message: str) -> Engine:
+    """Descomprime y deserializa `body` y valida que sea un motor.
+
+    `decode_error_prefix` completa el mensaje ante fallos de lzma/pickle y
+    `invalid_message` es el mensaje exacto cuando el objeto no es un Engine.
+    """
     from core.engine import (
         Engine,
     )  # Importación tardía para evitar la dependencia circular con core.engine.
 
+    try:
+        engine = pickle.loads(lzma.decompress(body))  # Descomprime y deserializa el objeto.
+    except Exception as exc:
+        raise SaveError(f"{decode_error_prefix}: {exc}") from exc
+    if not isinstance(
+        engine, Engine
+    ):  # Asegura que el objeto cargado es una instancia de Engine.
+        raise SaveError(invalid_message)
+    return engine  # Devuelve el motor cargado.
+
+
+def loads(data: bytes) -> Engine:
+    """Decodifica bytes de una partida y devuelve el motor; lanza SaveError ante cualquier problema."""
+
     if not data.startswith(MAGIC):
         # Formato antiguo (previo al versionado): flujo xz crudo.
-        try:
-            engine = pickle.loads(
-                lzma.decompress(data)
-            )  # Descomprime y deserializa el objeto.
-        except Exception as exc:
-            raise SaveError(
-                f"No se ha podido leer la partida guardada (formato antiguo): {exc}"
-            ) from exc
-        if not isinstance(
-            engine, Engine
-        ):  # Asegura que el objeto cargado es una instancia de Engine.
-            raise SaveError(
-                "El archivo de partida antiguo no contiene una partida válida."
-            )
-        return engine  # Devuelve el motor cargado.
+        return _decode_engine(
+            data,
+            "No se ha podido leer la partida guardada (formato antiguo)",
+            "El archivo de partida antiguo no contiene una partida válida.",
+        )
 
     try:
         (version,) = struct.unpack_from(
@@ -113,24 +121,22 @@ def loads(data: bytes) -> Engine:
             "El archivo de partida está corrupto (el checksum no coincide)."
         )
 
-    try:
-        engine = pickle.loads(
-            lzma.decompress(body)
-        )  # Descomprime y deserializa el objeto.
-    except Exception as exc:
-        raise SaveError(
-            f"No se ha podido decodificar la partida guardada: {exc}"
-        ) from exc
-    if not isinstance(
-        engine, Engine
-    ):  # Asegura que el objeto cargado es una instancia de Engine.
-        raise SaveError("El archivo de partida no contiene una partida válida.")
-    return engine  # Devuelve el motor cargado.
+    return _decode_engine(
+        body,
+        "No se ha podido decodificar la partida guardada",
+        "El archivo de partida no contiene una partida válida.",
+    )
 
 
 def save(engine: Engine, path: str) -> None:
     """Guarda la partida de forma atómica: escribe en un archivo temporal y luego lo renombra."""
     data = dumps(engine)  # Codifica el estado del motor.
+    if os.path.exists(path) and not os.access(path, os.W_OK):
+        # Un archivo existente de solo lectura no debe sobrescribirse en silencio
+        # (os.replace lo permitiría, igual que antes open(path, "wb") lo rechazaba).
+        raise PermissionError(
+            f"No se puede guardar la partida: el archivo {path} es de solo lectura."
+        )
     directory = os.path.dirname(
         os.path.abspath(path)
     )  # Mismo directorio que el archivo destino.
