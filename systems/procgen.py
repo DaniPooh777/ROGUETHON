@@ -272,12 +272,13 @@ class CircularRoom:
         # Ecuación de elipse: (x-h)²/a² + (y-k)²/b² <= 1
         dx = (x - self.center_x) ** 2
         dy = (y - self.center_y) ** 2
-        rx = self.radius_x**2
-        ry = self.radius_y**2
-        # Usamos radio -1 para dejar pared en el borde
-        return (dx / (rx - 2 * self.radius_x + 1)) + (
-            dy / (ry - 2 * self.radius_y + 1)
-        ) <= 1
+        # Usamos radio -1 para dejar pared en el borde. El denominador original
+        # r² - 2r + 1 es exactamente (r - 1)²; para r = 1 se anularía (0/0),
+        # así que acotamos el radio interno a >= 1 (la elipse degenerada se
+        # vuelve de radio 1 y el centro es suelo). Para r >= 2 es idéntico.
+        rx = max(self.radius_x - 1, 1) ** 2
+        ry = max(self.radius_y - 1, 1) ** 2
+        return dx / rx + dy / ry <= 1
 
     def get_inner_tiles(self) -> List[Tuple[int, int]]:
         """Devuelve una lista de coordenadas de los tiles internos de la sala."""
@@ -352,7 +353,9 @@ class LShapedRoom:
                 for y in range(self.y1, self.y1 + h // 2):
                     tiles.append((x, y))
 
-        return tiles
+        # Los dos rectángulos se solapan: deduplicar conservando el orden de
+        # primera aparición (dict preserva el orden de inserción).
+        return list(dict.fromkeys(tiles))
 
 
 # Clase que representa una sala en forma de T.
@@ -645,11 +648,6 @@ def generate_secret_rooms(
 
                 # Conecta la habitación secreta con la habitación principal.
                 connect_secret_room(dungeon, parent_room, secret_room, direction)
-
-                # Imprime un mensaje en la terminal indicando que se generó una habitación secreta.
-                print(
-                    f"Se generó una habitación secreta en {secret_room.center} conectada a {parent_room.center}."
-                )
 
                 break  # Si se genera una habitación secreta válida, rompe el bucle.
 

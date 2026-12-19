@@ -28,6 +28,7 @@ from systems.procgen import (
     RectangularRoom,
     TShapedRoom,
     generate_dungeon,
+    generate_secret_rooms,
     get_entities_at_random,
     get_max_value_for_floor,
     place_entities,
@@ -112,6 +113,34 @@ def test_circular_room_get_inner_tiles_contains_center_and_excludes_rim():
     assert all(room.x1 < x < room.x2 and room.y1 < y < room.y2 for x, y in tiles)
 
 
+def test_circular_room_radius_one_both_axes_is_floor_well_defined():
+    """Radius 1: denominator r^2 - 2r + 1 would be 0; must stay well-defined."""
+    room = CircularRoom(10, 10, 1, 1)
+
+    # The only candidate inner tile is the center (bbox 9..11, inner x range {10}).
+    assert room.is_floor(10, 10) is True
+    assert room.get_inner_tiles() == [(10, 10)]
+
+
+def test_circular_room_radius_one_on_each_single_axis_well_defined():
+    room = CircularRoom(10, 10, 1, 3)  # radius_x 1 offends
+
+    assert room.is_floor(10, 10) is True
+    # radius_y 3 axis behaves exactly as before: boundary dy=4 inclusive.
+    assert room.is_floor(10, 12) is True
+    assert room.is_floor(10, 13) is False
+    # x range 9..11 -> only x=10; y range 8..12, all satisfy dy/4 <= 1.
+    assert room.get_inner_tiles() == [(10, 8), (10, 9), (10, 10), (10, 11), (10, 12)]
+
+    room = CircularRoom(10, 10, 3, 1)  # radius_y 1 offends
+
+    assert room.is_floor(10, 10) is True
+    assert room.is_floor(12, 10) is True  # dx=4 -> 1.0 boundary inclusive
+    assert room.is_floor(13, 10) is False
+    # x range 8..12, all satisfy dx/4 <= 1; y range 9..11 -> only y=10.
+    assert room.get_inner_tiles() == [(8, 10), (9, 10), (10, 10), (11, 10), (12, 10)]
+
+
 def test_circular_room_intersects_uses_one_tile_margin():
     room = CircularRoom(10, 10, 3, 3)  # x1=7, x2=13
 
@@ -138,11 +167,37 @@ def test_l_shaped_room_se_tiles_are_two_overlapping_rectangles():
     assert (3, 3) in tiles
     assert (2, 0) in tiles  # vertical bar
     assert (1, 3) in tiles  # horizontal bar
-    # Today the two rectangles are simply concatenated: the overlap region is
-    # listed twice (9 tiles of overlap in a 4x4 SE room -> 16 entries).
-    assert len(tiles) == 16
-    assert tiles.count((2, 2)) == 2
-    assert tiles.count((3, 3)) == 2
+    # Overlap tiles (x 2..3, y 2..3) appear exactly once: first-seen order is
+    # preserved (vertical bar scan first, then horizontal bar scan).
+    assert len(tiles) == 12
+    assert tiles.count((2, 2)) == 1
+    assert tiles.count((3, 3)) == 1
+    assert tiles == [
+        (2, 0), (2, 1), (2, 2), (2, 3),
+        (3, 0), (3, 1), (3, 2), (3, 3),
+        (0, 2), (0, 3), (1, 2), (1, 3),
+    ]
+
+
+def test_l_shaped_room_no_duplicate_tiles_for_any_orientation():
+    """The set of tiles stays the union of the two bars; no tile is listed twice."""
+    half = {(x, y) for x in range(2, 5) for y in range(0, 5)}
+    bars = {
+        # orientation: (vertical-bar tiles, horizontal-bar tiles)
+        "SE": (half, {(x, y) for x in range(0, 5) for y in range(2, 5)}),
+        "NE": (half, {(x, y) for x in range(0, 5) for y in range(0, 2)}),
+        "SW": ({(x, y) for x in range(0, 2) for y in range(0, 5)},
+               {(x, y) for x in range(0, 5) for y in range(2, 5)}),
+        "NW": ({(x, y) for x in range(0, 2) for y in range(0, 5)},
+               {(x, y) for x in range(0, 5) for y in range(0, 2)}),
+    }
+
+    for orientation, (rect1, rect2) in bars.items():
+        room = LShapedRoom(0, 0, 5, 5, orientation)
+        tiles = room.get_inner_tiles()
+
+        assert set(tiles) == rect1 | rect2, orientation
+        assert len(tiles) == len(set(tiles)), orientation
 
 
 def test_l_shaped_room_nw_tiles_cut_out_southeast_quadrant():
@@ -276,9 +331,20 @@ def test_place_entities_spawns_monsters_items_and_food_inside_the_room():
     assert entity_factories.health_potion not in game_map.entities
 
 
-# ---------------------------------------------------------------------------
-# generate_dungeon (fixed seed, stable invariants only)
-# ---------------------------------------------------------------------------
+def test_generate_secret_rooms_is_silent_and_generates(capsys):
+    """Seed 0 places a secret room next to the parent; nothing may hit stdout."""
+    random.seed(0)
+    engine, game_map, player = make_engine_and_map(size=30)
+    parent = RectangularRoom(10, 10, 10, 10)  # x 10..20, y 10..20
+    game_map.tiles[parent.inner] = tile_types.floor
+    rooms = [parent]
+
+    generate_secret_rooms(game_map, rooms, num_secrets=1, width=6, height=6)
+
+    # The seed actually produced a secret room, so the silence is meaningful.
+    assert len(rooms) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
 
 
 def test_generate_dungeon_pins_global_seed_invariants():
