@@ -25,7 +25,7 @@ flowchart TB
     end
 
     subgraph systems["Sistemas (systems/)"]
-        procgen["procgen<br/>Salas, túneles, secretas, spawns<br/>systems/procgen.py:684"]
+        procgen["procgen<br/>Salas, túneles, secretas, spawns<br/>systems/procgen.py:654"]
         actions["actions<br/>Mover, atacar, recoger, equipar<br/>systems/actions.py:30"]
         rendering["rendering<br/>Barras HUD, nivel, efectos, nombres<br/>systems/rendering.py:71"]
     end
@@ -36,7 +36,7 @@ flowchart TB
     end
 
     subgraph comps["Componentes (components/)"]
-        ai["IA de enemigos<br/>Hostil, confundido, ranged, mimic, dragón<br/>components/ai.py:83"]
+        ai["IA de enemigos<br/>Hostil, confundido, ranged, mimic, dragón<br/>components/ai.py:170"]
         fighter["Fighter<br/>HP, defensa, poder, muerte<br/>components/fighter.py:35"]
         level["Level<br/>Experiencia y nivel<br/>components/level.py:22"]
         inv["Inventory / Equipment<br/>Inventario y ranuras<br/>components/inventory.py:29"]
@@ -128,7 +128,7 @@ FOV → salas visitadas → render**.
    piso, calcula FOV y equipa daga y armadura de cuero.
 3. **El Engine** (`core/engine.py:42`) — Estado completo del juego (jugador, mapa,
    mundo, log, turno) y coordinación de turnos enemigos, FOV, render y guardado.
-4. **Generación procedural** (`systems/procgen.py:684`) — Salas rectangulares,
+4. **Generación procedural** (`systems/procgen.py:654`) — Salas rectangulares,
    circulares, en L y en T (25 % cada tipo), túneles en L con Bresenham, salas secretas
    (0–1, desde el piso 5 hasta 2) y spawns por tablas de piso. Escaleras en el centro de
    la última sala.
@@ -143,7 +143,7 @@ FOV → salas visitadas → render**.
    `WaitAction`, `TakeStairsAction`.
 8. **Entidades y componentes** (`entities/entity.py:38`) — `Entity` → `Actor`/`Item`
    armados con `Fighter`, `Level`, `Inventory`/`Equipment`, `Consumable`, `Hunger` e IA.
-9. **IA** (`components/ai.py:83`) — `HostileEnemy` (pathfinding, huida al 50 % de vida,
+9. **IA** (`components/ai.py:170`) — `HostileEnemy` (pathfinding, huida al 50 % de vida,
    retorno tras 10 turnos sin ver al jugador), `ConfusedEnemy`, `RangedEnemy`,
    `MimicAI`, `DragonAI`.
 10. **Render** (`core/engine.py:126`) — `Engine.render` delega en `GameMap.render` +
@@ -157,7 +157,7 @@ FOV → salas visitadas → render**.
 
 ## 4. Hallazgos del análisis
 
-Estado al día (`main` en `16f44bb`, 272 tests, ruff limpio):
+Estado al día (302 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
   (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y
@@ -167,8 +167,9 @@ Estado al día (`main` en `16f44bb`, 272 tests, ruff limpio):
 - El guardado vive en `core/savegame.py` y la ruta en `core/paths.py`. El formato v1
   sigue usando `pickle` al cargar: un `.sav` ajeno es superficie de ejecución de código,
   pendiente de rediseño.
-- Duplicación conocida, no bloqueante: percepción/huida casi idénticas entre
-  `HostileEnemy` y `RangedEnemy` (`components/ai.py:83` vs `:263`) y las cuatro clases
-  de sala repitiendo `intersects`/`get_inner_tiles` (`systems/procgen.py:197-424`).
-- Cobertura pendiente: `MainMenu`, `get_player_name`, `fade_to_black` y la rama `N` de
-  `GameOverEventHandler` (`core/setup_game.py:228+`).
+- Deduplicación hecha: `BaseAI` concentra los helpers compartidos (`components/ai.py:41`)
+  que usan `HostileEnemy` (`:170`), `RangedEnemy` (`:277`), `MimicAI` y `DragonAI`; las
+  salas comparten `BaseRoom` (`systems/procgen.py:206`) y `_add_rect_tiles` (`:199`).
+- Cobertura: `MainMenu`, `get_player_name`, `fade_to_black` y la rama `N` de
+  `GameOverEventHandler` quedaron cubiertos en `tests/test_setup_game.py`; los warnings
+  de `EventDispatch` de tcod 21 siguen pendientes.

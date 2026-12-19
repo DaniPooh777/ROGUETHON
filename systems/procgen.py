@@ -193,8 +193,29 @@ def get_entities_at_random(
     return random.choices(entities, weights=entity_weights, k=number_of_entities)
 
 
+# Función auxiliar para construir listas de tiles rectangulares: añade a `tiles`
+# las coordenadas de un rectángulo (bucle exterior en X, interior en Y), igual
+# que los bucles `for x ...: for y ...: tiles.append((x, y))` de cada sala.
+def _add_rect_tiles(
+    tiles: list[tuple[int, int]], x_start: int, x_end: int, y_start: int, y_end: int
+) -> None:
+    tiles.extend((x, y) for x in range(x_start, x_end) for y in range(y_start, y_end))
+
+
+# Clase base de las salas: lógica de superposición común a todas las formas.
+class BaseRoom:
+    def intersects(self, other: Room) -> bool:
+        """Devuelve True si esta sala se superpone con otra."""
+        return (
+            self.x1 <= other.x2
+            and self.x2 >= other.x1
+            and self.y1 <= other.y2
+            and self.y2 >= other.y1
+        )
+
+
 # Clase que representa una sala rectangular en el mapa del juego.
-class RectangularRoom:
+class RectangularRoom(BaseRoom):
     def __init__(self, x: int, y: int, width: int, height: int):
         self.x1 = x  # Coordenada X inicial de la sala.
         self.y1 = y  # Coordenada Y inicial de la sala.
@@ -214,18 +235,9 @@ class RectangularRoom:
         """Devuelve el área interna de la sala como un índice de arreglo 2D."""
         return slice(self.x1 + 1, self.x2), slice(self.y1 + 1, self.y2)
 
-    def intersects(self, other: Room) -> bool:
-        """Devuelve True si esta sala se superpone con otra."""
-        return (
-            self.x1 <= other.x2
-            and self.x2 >= other.x1
-            and self.y1 <= other.y2
-            and self.y2 >= other.y1
-        )
-
 
 # Clase que representa una sala circular/ovalada en el mapa del juego.
-class CircularRoom:
+class CircularRoom(BaseRoom):
     def __init__(self, center_x: int, center_y: int, radius_x: int, radius_y: int):
         self.center_x = center_x
         self.center_y = center_y
@@ -253,7 +265,7 @@ class CircularRoom:
         return self.center_y + self.radius_y
 
     def intersects(self, other: Room) -> bool:
-        """Devuelve True si esta sala se superpone con otra."""
+        """Devuelve True si esta sala se superpone con otra (con margen de 1 tile)."""
         return (
             self.x1 - 1 <= other.x2
             and self.x2 + 1 >= other.x1
@@ -285,7 +297,7 @@ class CircularRoom:
 
 
 # Clase que representa una sala en forma de L.
-class LShapedRoom:
+class LShapedRoom(BaseRoom):
     def __init__(
         self, x: int, y: int, width: int, height: int, orientation: str = "SE"
     ):
@@ -301,51 +313,22 @@ class LShapedRoom:
         center_y = int((self.y1 + self.y2) / 2)
         return center_x, center_y
 
-    def intersects(self, other: RectangularRoom) -> bool:
-        return (
-            self.x1 <= other.x2
-            and self.x2 >= other.x1
-            and self.y1 <= other.y2
-            and self.y2 >= other.y1
-        )
-
     def get_inner_tiles(self) -> list[tuple[int, int]]:
         """Devuelve los tiles internos de la sala en L."""
-        tiles = []
+        tiles: list[tuple[int, int]] = []
         w = self.x2 - self.x1
         h = self.y2 - self.y1
 
-        if self.orientation == "SE":
-            # Dos rectángulos: uno vertical a la derecha, otro horizontal abajo
-            # Rectángulo 1: parte vertical
-            for x in range(self.x1 + w // 2, self.x2):
-                for y in range(self.y1, self.y2):
-                    tiles.append((x, y))
-            # Rectángulo 2: parte horizontal
-            for x in range(self.x1, self.x2):
-                for y in range(self.y1 + h // 2, self.y2):
-                    tiles.append((x, y))
-        elif self.orientation == "SW":
-            for x in range(self.x1, self.x1 + w // 2):
-                for y in range(self.y1, self.y2):
-                    tiles.append((x, y))
-            for x in range(self.x1, self.x2):
-                for y in range(self.y1 + h // 2, self.y2):
-                    tiles.append((x, y))
-        elif self.orientation == "NE":
-            for x in range(self.x1 + w // 2, self.x2):
-                for y in range(self.y1, self.y2):
-                    tiles.append((x, y))
-            for x in range(self.x1, self.x2):
-                for y in range(self.y1, self.y1 + h // 2):
-                    tiles.append((x, y))
-        else:  # NW
-            for x in range(self.x1, self.x1 + w // 2):
-                for y in range(self.y1, self.y2):
-                    tiles.append((x, y))
-            for x in range(self.x1, self.x2):
-                for y in range(self.y1, self.y1 + h // 2):
-                    tiles.append((x, y))
+        # Barra vertical (mitad del ancho, altura completa).
+        if self.orientation in ("SE", "NE"):
+            _add_rect_tiles(tiles, self.x1 + w // 2, self.x2, self.y1, self.y2)
+        else:  # "SW", "NW"
+            _add_rect_tiles(tiles, self.x1, self.x1 + w // 2, self.y1, self.y2)
+        # Barra horizontal (ancho completo, mitad del alto).
+        if self.orientation in ("SE", "SW"):
+            _add_rect_tiles(tiles, self.x1, self.x2, self.y1 + h // 2, self.y2)
+        else:  # "NE", "NW"
+            _add_rect_tiles(tiles, self.x1, self.x2, self.y1, self.y1 + h // 2)
 
         # Los dos rectángulos se solapan: deduplicar conservando el orden de
         # primera aparición (dict preserva el orden de inserción).
@@ -353,7 +336,7 @@ class LShapedRoom:
 
 
 # Clase que representa una sala en forma de T.
-class TShapedRoom:
+class TShapedRoom(BaseRoom):
     def __init__(
         self, x: int, y: int, width: int, height: int, orientation: str = "down"
     ):
@@ -369,55 +352,42 @@ class TShapedRoom:
         center_y = int((self.y1 + self.y2) / 2)
         return center_x, center_y
 
-    def intersects(self, other: RectangularRoom) -> bool:
-        return (
-            self.x1 <= other.x2
-            and self.x2 >= other.x1
-            and self.y1 <= other.y2
-            and self.y2 >= other.y1
-        )
-
     def get_inner_tiles(self) -> list[tuple[int, int]]:
         """Devuelve los tiles internos de la sala en T."""
-        tiles = []
+        tiles: list[tuple[int, int]] = []
         w = self.x2 - self.x1
         h = self.y2 - self.y1
 
-        if self.orientation == "down":
-            # Barra horizontal arriba, tallo vertical abajo centrado
-            bar_height = h // 2
-            # Barra horizontal completa
-            for x in range(self.x1, self.x2):
-                for y in range(self.y1, self.y1 + bar_height):
-                    tiles.append((x, y))
-            # Tallo vertical
-            for x in range(self.x1 + w // 4, self.x1 + 3 * w // 4):
-                for y in range(self.y1 + bar_height, self.y2):
-                    tiles.append((x, y))
-        elif self.orientation == "up":
-            bar_y = self.y1 + h // 2
-            for x in range(self.x1, self.x2):
-                for y in range(bar_y, self.y2):
-                    tiles.append((x, y))
-            for x in range(self.x1 + w // 4, self.x1 + 3 * w // 4):
-                for y in range(self.y1, bar_y):
-                    tiles.append((x, y))
-        elif self.orientation == "left":
-            bar_width = w // 2
-            for x in range(self.x1, self.x1 + bar_width):
-                for y in range(self.y1, self.y2):
-                    tiles.append((x, y))
-            for x in range(self.x1 + bar_width, self.x2):
-                for y in range(self.y1 + h // 4, self.y1 + 3 * h // 4):
-                    tiles.append((x, y))
-        else:  # right
-            bar_x = self.x1 + w // 2
-            for x in range(bar_x, self.x2):
-                for y in range(self.y1, self.y2):
-                    tiles.append((x, y))
-            for x in range(self.x1, bar_x):
-                for y in range(self.y1 + h // 4, self.y1 + 3 * h // 4):
-                    tiles.append((x, y))
+        if self.orientation in ("down", "up"):
+            # Barra horizontal completa (mitad superior o inferior).
+            if self.orientation == "down":
+                _add_rect_tiles(tiles, self.x1, self.x2, self.y1, self.y1 + h // 2)
+            else:  # "up"
+                _add_rect_tiles(tiles, self.x1, self.x2, self.y1 + h // 2, self.y2)
+            # Tallo vertical centrado en la otra mitad.
+            if self.orientation == "down":
+                _add_rect_tiles(
+                    tiles, self.x1 + w // 4, self.x1 + 3 * w // 4, self.y1 + h // 2, self.y2
+                )
+            else:  # "up"
+                _add_rect_tiles(
+                    tiles, self.x1 + w // 4, self.x1 + 3 * w // 4, self.y1, self.y1 + h // 2
+                )
+        else:  # "left", "right"
+            # Barra vertical completa (mitad izquierda o derecha).
+            if self.orientation == "left":
+                _add_rect_tiles(tiles, self.x1, self.x1 + w // 2, self.y1, self.y2)
+            else:  # "right"
+                _add_rect_tiles(tiles, self.x1 + w // 2, self.x2, self.y1, self.y2)
+            # Tallo horizontal centrado en la otra mitad.
+            if self.orientation == "left":
+                _add_rect_tiles(
+                    tiles, self.x1 + w // 2, self.x2, self.y1 + h // 4, self.y1 + 3 * h // 4
+                )
+            else:  # "right"
+                _add_rect_tiles(
+                    tiles, self.x1, self.x1 + w // 2, self.y1 + h // 4, self.y1 + 3 * h // 4
+                )
 
         return tiles
 
