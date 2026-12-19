@@ -208,18 +208,14 @@ def get_player_name(
 def fade_to_black(console: tcod.console.Console, context: tcod.context.Context) -> None:
     fade_steps = 10  # Número de pasos de desvanecimiento.
     fade_interval = 0.05  # Intervalo de tiempo entre cada paso de desvanecimiento.
-    for step in range(fade_steps):
-        intensity = step / fade_steps  # Calcula la intensidad del desvanecimiento.
-        console.clear()  # Limpia la consola.
-        color = (0, 0, 0)  # Define el color negro.
-        # Aplica el desvanecimiento a cada píxel de la consola.
-        for y in range(console.height):
-            for x in range(console.width):
-                console.rgb[x, y] = (
-                    int(color[0] * intensity),
-                    int(color[1] * intensity),
-                    int(color[2] * intensity),
-                )
+    # Copia los colores actuales de la consola para oscurecerlos paso a paso sin
+    # tocar los caracteres dibujados.
+    original_fg = console.rgb["fg"].astype("uint16")
+    original_bg = console.rgb["bg"].astype("uint16")
+    for step in range(1, fade_steps + 1):
+        scale = fade_steps - step  # De 9 a 0: el último paso queda completamente negro.
+        console.rgb["fg"] = original_fg * scale // fade_steps
+        console.rgb["bg"] = original_bg * scale // fade_steps
         context.present(console)  # Muestra la consola.
         time.sleep(fade_interval)  # Espera un intervalo antes de continuar.
 

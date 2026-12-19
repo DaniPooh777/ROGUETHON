@@ -287,6 +287,30 @@ def test_fade_to_black_presents_ten_steps_and_clears_console(monkeypatch):
     assert console.rgb[10, 10]["bg"].tolist() == [0, 0, 0]
 
 
+def test_fade_to_black_darkens_progressively_and_preserves_characters(monkeypatch):
+    console = make_console()
+    snapshots = []
+
+    class RecordingContext(StubContext):
+        def present(self, console):
+            super().present(console)
+            cell = console.rgb[10, 10]
+            snapshots.append((int(cell["ch"]), cell["fg"].tolist(), cell["bg"].tolist()))
+
+    monkeypatch.setattr(time_module, "sleep", lambda seconds: None)
+    console.rgb[10, 10] = (ord("@"), (200, 100, 50), (40, 20, 10))
+
+    setup_game.fade_to_black(console, RecordingContext())
+
+    assert [snap[0] for snap in snapshots] == [ord("@")] * 10
+    assert snapshots[0][1] == [180, 90, 45]
+    assert snapshots[0][2] == [36, 18, 9]
+    assert snapshots[-1][1] == [0, 0, 0]
+    assert snapshots[-1][2] == [0, 0, 0]
+    expected_red = [200 * (10 - step) // 10 for step in range(1, 11)]
+    assert [snap[1][0] for snap in snapshots] == expected_red
+
+
 # ----------------------------------------------------- get_player_name
 
 
