@@ -6,6 +6,7 @@ Cada acción está representada por una clase que hereda de la clase base Action
 from __future__ import (
     annotations,
 )  # Permite usar anotaciones de tipo en clases antes de su definición completa.
+import random  # Generación de números aleatorios (tiradas de golpe cuerpo a cuerpo).
 from typing import (
     Optional,
     Tuple,
@@ -58,16 +59,12 @@ class PickupAction(Action):
         # Itera sobre los objetos en el mapa buscando uno en la misma ubicación
         for item in self.engine.game_map.items:
             if actor_location_x == item.x and actor_location_y == item.y:
-                # Si el inventario está lleno, lanza una excepción
-                if len(inventory.items) >= inventory.capacity:
+                # add() comprueba la capacidad; si esta lleno no toca el objeto
+                if not inventory.add(item):
                     raise exceptions.Impossible("Tu inventario esta lleno.")
 
-                # Elimina el objeto del mapa y lo agrega al inventario
+                # Elimina el objeto del mapa (add() ya lo asigno al inventario)
                 self.engine.game_map.entities.remove(item)  # Elimina el objeto del mapa
-                item.parent = (
-                    self.entity.inventory
-                )  # Asigna el inventario como padre del objeto
-                inventory.items.append(item)  # Añade el objeto al inventario
 
                 # Añade un mensaje en el registro de mensajes
                 self.engine.message_log.add_message(f"Has recogido {item.name}.")
@@ -205,7 +202,6 @@ class MeleeAction(ActionWithDirection):
             )  # Si no hay objetivo, lanza una excepción
 
         # Verificar chance de golpe basado en estado de hambre
-        import random
         hit_roll = random.randint(1, 100)
         if hit_roll > self.entity.fighter.hit_chance:
             # El ataque falla

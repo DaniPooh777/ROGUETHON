@@ -410,7 +410,7 @@ class TestLevelUpSideEffects:
         player.level.current_xp = 360
         player.level.increase_max_hp()
         assert player.fighter.max_hp == 50
-        assert player.fighter.hp == 45  # 25 + 20
+        assert player.fighter.hp == 50  # restaurado al nuevo maximo, no 25 + 20
         assert player.level.current_level == 2
         assert last_message(engine).plain_text == "Te sientes con mas vigor."
 
@@ -457,13 +457,36 @@ class TestInventory:
         with pytest.raises(ValueError):
             player.inventory.drop(stranger)
 
-    def test_inventory_itself_does_not_enforce_capacity_on_append(self):
-        # Capacity is only checked by PickupAction (systems/actions.py:62-64);
-        # Inventory.accepts arbitrary appends beyond capacity.
+    def test_add_with_room_appends_sets_parent_and_returns_true(self):
+        inventory = Inventory(capacity=2)
+        first = Item(name="Uno")
+        second = Item(name="Dos")
+        assert inventory.add(first) is True
+        assert inventory.add(second) is True
+        assert inventory.items == [first, second]
+        assert first.parent is inventory
+        assert second.parent is inventory
+
+    def test_add_when_full_returns_false_and_leaves_state_unchanged(self):
         inventory = Inventory(capacity=1)
-        inventory.items.append(Item(name="Uno"))
-        inventory.items.append(Item(name="Dos"))
-        assert len(inventory.items) == 2
+        existing = Item(name="Uno")
+        assert inventory.add(existing) is True
+        rejected = Item(name="Dos")
+        other_inventory = Inventory(capacity=1)
+        rejected.parent = other_inventory
+        other_inventory.items.append(rejected)
+        assert inventory.add(rejected) is False
+        assert inventory.items == [existing]
+        assert rejected.parent is other_inventory
+        assert rejected in other_inventory.items
+
+    def test_add_fits_exactly_capacity_items_and_no_more(self):
+        inventory = Inventory(capacity=3)
+        items = [Item(name=f"Item {i}") for i in range(4)]
+        results = [inventory.add(item) for item in items]
+        assert results == [True, True, True, False]
+        assert inventory.items == items[:3]
+        assert all(item.parent is inventory for item in items[:3])
 
 
 # ---------------------------------------------------------------------------

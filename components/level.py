@@ -72,9 +72,9 @@ class Level(BaseComponent):
         self.current_level += 1  # Incrementa el nivel
 
     def increase_max_hp(self, amount: int = 20) -> None:
-        """Aumenta la salud máxima del actor (y la salud actual) cuando sube de nivel."""
+        """Aumenta la salud máxima del actor y restaura la salud actual al nuevo máximo."""
         self.parent.fighter.max_hp += amount  # Aumenta la salud máxima
-        self.parent.fighter.hp += amount  # Restaura la salud al máximo
+        self.parent.fighter.hp = self.parent.fighter.max_hp  # Restaura la salud al nuevo máximo
 
         # Mensaje de log indicando que el actor se siente más vigoroso
         self.engine.message_log.add_message("Te sientes con mas vigor.")

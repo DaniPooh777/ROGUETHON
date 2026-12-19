@@ -41,6 +41,22 @@ class Inventory(BaseComponent):
             Item
         ] = []  # Lista de objetos que el actor tiene en el inventario
 
+    def add(self, item: Item) -> bool:
+        """
+        Anade un objeto al inventario si hay espacio disponible.
+
+        :param item: El objeto que se desea anadir.
+        :return: True si el objeto fue anadido, False si el inventario esta lleno.
+        """
+        # Si el inventario esta lleno, no hace nada y devuelve False
+        if len(self.items) >= self.capacity:
+            return False
+
+        # Registra el inventario como padre del objeto y lo anade a la lista
+        item.parent = self
+        self.items.append(item)
+        return True
+
     def drop(self, item: Item) -> None:
         """
         Elimina un objeto del inventario y lo devuelve al mapa de juego, en la ubicación actual del actor.

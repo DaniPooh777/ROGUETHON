@@ -58,11 +58,20 @@ class GameMap:
 
     @property
     def actors(self) -> Iterator[Actor]:
-        """Devuelve un iterador sobre los actores vivos en el mapa."""
-        yield from (
-            entity
-            for entity in self.entities
-            if isinstance(entity, Actor) and entity.is_alive  # Solo actores vivos.
+        """Devuelve un iterador sobre los actores vivos en el mapa, en orden determinista.
+
+        El orden es por render_order, luego y, luego x, de modo que cualquier
+        consumidor que recorra los actores (mensajes multi-objetivo, efectos
+        multi-entidad) produzca resultados reproducibles en lugar de depender
+        del orden de hash del conjunto subyacente.
+        """
+        yield from sorted(
+            (
+                entity
+                for entity in self.entities
+                if isinstance(entity, Actor) and entity.is_alive  # Solo actores vivos.
+            ),
+            key=lambda entity: (entity.render_order.value, entity.y, entity.x),
         )
 
     @property
