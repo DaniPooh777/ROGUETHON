@@ -2,8 +2,8 @@
 
 All keyboard events are hand-built tcod.event objects and every render goes
 through a headless tcod.console.Console; no tcod context or display is created.
-The N path of GameOverEventHandler is deliberately not exercised: it calls
-new_game(context, console), which needs a real context.
+The N path of GameOverEventHandler (which calls new_game(context, console)) is
+covered in tests/test_setup_game.py by monkeypatching new_game.
 """
 
 import pytest
@@ -195,7 +195,7 @@ def test_mousemotion_in_bounds_updates_mouse_location():
     engine = make_engine()
     handler = ih.MainGameEventHandler(engine)
 
-    handler.ev_mousemotion(tcod.event.MouseMotion(tile=tcod.event.Point(3, 4)))
+    handler.ev_mousemotion(tcod.event.MouseMotion(position=tcod.event.Point(3.4, 4.2)))
 
     assert engine.mouse_location == (3, 4)
 
@@ -204,7 +204,7 @@ def test_mousemotion_out_of_bounds_keeps_mouse_location():
     engine = make_engine()
     handler = ih.MainGameEventHandler(engine)
 
-    handler.ev_mousemotion(tcod.event.MouseMotion(tile=tcod.event.Point(50, 4)))
+    handler.ev_mousemotion(tcod.event.MouseMotion(position=tcod.event.Point(50.2, 4.0)))
 
     assert engine.mouse_location == (5, 5)
 

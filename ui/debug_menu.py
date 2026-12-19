@@ -14,6 +14,7 @@ from ui.input_handlers import (
     AskUserEventHandler,
     MainGameEventHandler,
 )
+from ui.widgets import draw_frame_with_title
 
 if TYPE_CHECKING:
     from core.engine import Engine
@@ -87,10 +88,16 @@ class DebugMenuHandler(AskUserEventHandler):
         x, y = 40, 5
         width = len(self.TITLE) + 6
 
-        console.draw_frame(
-            x=x, y=y, width=width, height=12,
-            title=self.TITLE,
-            clear=True, fg=(255, 255, 0), bg=(0, 0, 0),
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            12,
+            self.TITLE,
+            clear=True,
+            fg=(255, 255, 0),
+            bg=(0, 0, 0),
         )
 
         god_status = "ON" if self.engine.debug_god_mode else "OFF"
@@ -131,10 +138,16 @@ class DebugGoToFloorHandler(AskUserEventHandler):
         x, y = 40, 8
         width = len(self.TITLE) + 6
 
-        console.draw_frame(
-            x=x, y=y, width=width, height=7,
-            title=self.TITLE,
-            clear=True, fg=(255, 255, 0), bg=(0, 0, 0),
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            7,
+            self.TITLE,
+            clear=True,
+            fg=(255, 255, 0),
+            bg=(0, 0, 0),
         )
 
         console.print(x=x + 1, y=y + 1, string="Presiona 1-9 para ir al piso")
@@ -181,10 +194,16 @@ class DebugEditStatsHandler(AskUserEventHandler):
         x, y = 35, 6
         width = len(self.TITLE) + 6
 
-        console.draw_frame(
-            x=x, y=y, width=width, height=11,
-            title=self.TITLE,
-            clear=True, fg=(255, 255, 0), bg=(0, 0, 0),
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            11,
+            self.TITLE,
+            clear=True,
+            fg=(255, 255, 0),
+            bg=(0, 0, 0),
         )
 
         f = self.engine.player.fighter
@@ -245,10 +264,16 @@ class DebugAddItemHandler(AskUserEventHandler):
         x, y = 35, 3
         width = len(self.TITLE) + 6
 
-        console.draw_frame(
-            x=x, y=y, width=width, height=min(len(self.items) + 4, 18),
-            title=self.TITLE,
-            clear=True, fg=(255, 255, 0), bg=(0, 0, 0),
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            min(len(self.items) + 4, 18),
+            self.TITLE,
+            clear=True,
+            fg=(255, 255, 0),
+            bg=(0, 0, 0),
         )
 
         for i, (name, _) in enumerate(self.items[:9]):
@@ -301,10 +326,16 @@ class DebugSpawnEnemyHandler(AskUserEventHandler):
         x, y = 35, 5
         width = len(self.TITLE) + 6
 
-        console.draw_frame(
-            x=x, y=y, width=width, height=len(self.enemies) + 4,
-            title=self.TITLE,
-            clear=True, fg=(255, 255, 0), bg=(0, 0, 0),
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            len(self.enemies) + 4,
+            self.TITLE,
+            clear=True,
+            fg=(255, 255, 0),
+            bg=(0, 0, 0),
         )
 
         for i, (name, _) in enumerate(self.enemies):

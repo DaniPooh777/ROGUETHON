@@ -10,7 +10,7 @@ import sys  # Acceso a variables del sistema, como el estado del intérprete o a
 import traceback  # Para imprimir errores en consola.
 
 import tcod  # Librería principal para crear roguelikes.
-from tcod import libtcodpy
+import tcod.sdl.mouse  # Submódulo SDL para el cursor del ratón.
 
 import core.exceptions as exceptions  # Excepciones personalizadas del juego.
 from core import (
@@ -56,7 +56,7 @@ def main() -> None:
         root_console = tcod.console.Console(screen_width, screen_height, order="F")
 
         # Muestra el cursor del ratón
-        libtcodpy.mouse_show_cursor(True)
+        tcod.sdl.mouse.show(True)
 
         while True:
             handler: input_handlers.BaseEventHandler = setup_game.MainMenu(

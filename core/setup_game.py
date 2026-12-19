@@ -30,6 +30,7 @@ from core.engine import Engine  # La clase principal para el motor del juego.
 from core.game_map import GameWorld  # La clase que define el mundo del juego.
 from ui import colors as color  # Módulo personalizado con colores para mensajes.
 from ui import input_handlers  # Gestiona las entradas del usuario.
+from ui.widgets import draw_frame_with_title  # Marco con título sin el parámetro deprecado.
 
 # Cambiar la ruta de la imagen de fondo para que sea relativa al directorio del ejecutable o del script
 # Si el programa está empaquetado como un ejecutable usa _MEIPASS; si es un script, subir un nivel (estamos en core/).
@@ -414,12 +415,13 @@ class MainMenu(input_handlers.BaseEventHandler):
             while True:
                 # Dibuja el marco en la consola.
                 self.console.clear()
-                self.console.draw_frame(
-                    x=frame_x,
-                    y=frame_y,
-                    width=frame_width,
-                    height=frame_height,
-                    title="Leyenda",
+                draw_frame_with_title(
+                    self.console,
+                    frame_x,
+                    frame_y,
+                    frame_width,
+                    frame_height,
+                    "Leyenda",
                     clear=True,
                     fg=color.menu_text,
                     bg=color.black,
@@ -478,12 +480,13 @@ class MainMenu(input_handlers.BaseEventHandler):
             while True:
                 # Dibuja el marco en la consola.
                 self.console.clear()
-                self.console.draw_frame(
-                    x=frame_x,
-                    y=frame_y,
-                    width=frame_width,
-                    height=frame_height,
-                    title="Controles",
+                draw_frame_with_title(
+                    self.console,
+                    frame_x,
+                    frame_y,
+                    frame_width,
+                    frame_height,
+                    "Controles",
                     clear=True,
                     fg=color.menu_text,
                     bg=color.black,

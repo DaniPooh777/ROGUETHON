@@ -9,13 +9,14 @@ Mapa de la estructura del proyecto y del flujo de ejecución, con referencias al
 flowchart TB
     subgraph entrada["Entrada y ciclo de vida"]
         main["main.py<br/>Bucle principal: render, eventos, guardado<br/>main.py:41"]
-        setup["setup_game<br/>Menú principal, nueva partida, carga<br/>core/setup_game.py:227"]
+        setup["setup_game<br/>Menú principal, nueva partida, carga<br/>core/setup_game.py:228"]
     end
 
     subgraph ui["Interfaz (ui/)"]
-        input["input_handlers<br/>Teclas → acciones y pantallas<br/>ui/input_handlers.py:74"]
-        debug["debug_menu<br/>Menú F1: pisos, stats, god mode<br/>ui/debug_menu.py:30"]
+        input["input_handlers<br/>Teclas → acciones y pantallas<br/>ui/input_handlers.py:75"]
+        debug["debug_menu<br/>Menú F1: pisos, stats, god mode<br/>ui/debug_menu.py:31"]
         log["message_log<br/>Registro de mensajes<br/>ui/message_log.py:33"]
+        widgets["widgets<br/>Marco con título sin draw_frame(title)<br/>ui/widgets.py:12"]
     end
 
     subgraph core["Núcleo (core/)"]
@@ -26,7 +27,7 @@ flowchart TB
     subgraph systems["Sistemas (systems/)"]
         procgen["procgen<br/>Salas, túneles, secretas, spawns<br/>systems/procgen.py:684"]
         actions["actions<br/>Mover, atacar, recoger, equipar<br/>systems/actions.py:30"]
-        rendering["rendering<br/>Barras HUD, nivel, efectos, nombres<br/>systems/rendering.py:70"]
+        rendering["rendering<br/>Barras HUD, nivel, efectos, nombres<br/>systems/rendering.py:71"]
     end
 
     subgraph entities_g["Entidades (entities/)"]
@@ -57,6 +58,10 @@ flowchart TB
     input -->|"Abre el menú de debug"| debug
     input -->|"Agrega mensajes al log"| log
     debug -->|"Modifica piso y estadísticas"| engine
+    input -->|"Dibuja marcos con título"| widgets
+    debug -->|"Dibuja marcos con título"| widgets
+    rendering -->|"Dibuja marcos con título"| widgets
+    setup -->|"Dibuja marcos con título"| widgets
     engine -->|"Ejecuta el turno de cada enemigo"| ai
     engine -->|"Delega el dibujo del HUD"| rendering
     engine -->|"Lee mapa y campo de visión"| world
@@ -117,9 +122,9 @@ FOV → salas visitadas → render**.
    `tcod` 80×50 y cicla `on_render` → `context.present` → `process_scheduled_tasks` →
    espera de eventos. Intercepta `ESC` (guarda y vuelve al menú) y `Quit` (guarda si el
    jugador vive).
-2. **Menú y partida** (`core/setup_game.py:227`) — `MainMenu`: `N` nueva partida,
+2. **Menú y partida** (`core/setup_game.py:228`) — `MainMenu`: `N` nueva partida,
    `C` continuar (`load_game`), `L` leyenda, `K` controles, `Q`/`ESC` salir.
-   `new_game` (línea 48) arma `Engine` + `GameWorld` 80×43 con salas de 6–10, genera
+   `new_game` (línea 49) arma `Engine` + `GameWorld` 80×43 con salas de 6–10, genera
    piso, calcula FOV y equipa daga y armadura de cuero.
 3. **El Engine** (`core/engine.py:42`) — Estado completo del juego (jugador, mapa,
    mundo, log, turno) y coordinación de turnos enemigos, FOV, render y guardado.
@@ -127,10 +132,10 @@ FOV → salas visitadas → render**.
    circulares, en L y en T (25 % cada tipo), túneles en L con Bresenham, salas secretas
    (0–1, desde el piso 5 hasta 2) y spawns por tablas de piso. Escaleras en el centro de
    la última sala.
-5. **La tecla se vuelve Action** (`ui/input_handlers.py:803`) — Mapeo de teclas:
+5. **La tecla se vuelve Action** (`ui/input_handlers.py:813`) — Mapeo de teclas:
    movimiento `BumpAction`, `G` recoger, `I` inventario, `F` soltar, `C` personaje,
    `H` historial, `/` examinar, `E` escaleras, `F1` debug.
-6. **Ciclo de un turno** (`ui/input_handlers.py:780`) — `perform()` →
+6. **Ciclo de un turno** (`ui/input_handlers.py:790`) — `perform()` →
    `on_turn_end()` (Fighter, Hunger) → `handle_enemy_turns()` → `update_fov()` →
    `update_visited_rooms()`. Si la acción es imposible no pasa el turno.
 7. **Acciones** (`systems/actions.py:30`) — `BumpAction` decide `MeleeAction` o
@@ -142,8 +147,8 @@ FOV → salas visitadas → render**.
    retorno tras 10 turnos sin ver al jugador), `ConfusedEnemy`, `RangedEnemy`,
    `MimicAI`, `DragonAI`.
 10. **Render** (`core/engine.py:126`) — `Engine.render` delega en `GameMap.render` +
-    `message_log` + helpers de `systems/rendering.py`: nombres bajo el cursor (`:54`),
-    barras de vida/XP (`:70`, `:94`), nivel (`:116`) y efectos activos (`:130`).
+    `message_log` + helpers de `systems/rendering.py`: nombres bajo el cursor (`:55`),
+    barras de vida/XP (`:71`, `:95`), nivel (`:117`) y efectos activos (`:131`).
 11. **Guardado y muerte** (`core/engine.py:163`) — `save_as` delega en
     `core/savegame.py` (formato v1: `RTNSAVE\0` + versión + sha256 + `pickle`/`LZMA` en
     `savegame.sav`, escritura atómica con `os.replace`); `setup_game.load_game` acepta
@@ -155,7 +160,7 @@ FOV → salas visitadas → render**.
 Estado al día (`main` en `16f44bb`, 272 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
-  (`ui/input_handlers.py:160` y `:780`), así que `turn_count` avanza y
+  (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y
   `schedule_task`/`process_scheduled_tasks` tienen efecto; las acciones imposibles no
   consumen turno. `PlayerDied` ya no existe: la muerte se detecta por `is_alive` y lleva
   a `GameOverEventHandler`.
@@ -166,4 +171,4 @@ Estado al día (`main` en `16f44bb`, 272 tests, ruff limpio):
   `HostileEnemy` y `RangedEnemy` (`components/ai.py:83` vs `:263`) y las cuatro clases
   de sala repitiendo `intersects`/`get_inner_tiles` (`systems/procgen.py:197-424`).
 - Cobertura pendiente: `MainMenu`, `get_player_name`, `fade_to_black` y la rama `N` de
-  `GameOverEventHandler` (`core/setup_game.py:227+`).
+  `GameOverEventHandler` (`core/setup_game.py:228+`).

@@ -14,8 +14,8 @@ from typing import (
     Union,
 )
 
-import libtcodpy  # Versión alternativa de la librería libtcod.
 import tcod  # Librería para desarrollo de juegos roguelike.
+from tcod import libtcodpy  # Funciones de bajo nivel (alineación CENTER, etc.).
 
 import core.exceptions as exceptions  # Módulo que define excepciones personalizadas.
 import systems.actions as actions  # Importa el módulo de acciones del juego.
@@ -27,6 +27,7 @@ from systems.actions import (
     WaitAction,
 )  # Importa clases específicas del módulo de acciones.
 from ui import colors as color  # Módulo para manejar colores en el juego.
+from ui.widgets import draw_frame_with_title  # Marco con título sin el parámetro deprecado.
 
 # Este bloque solo importa las clases cuando se está realizando una comprobación de tipos,
 # no se ejecuta en tiempo de ejecución.
@@ -139,8 +140,9 @@ class EventHandler(BaseEventHandler):
 
     def ev_mousemotion(self, event: tcod.event.MouseMotion) -> None:
         """Guarda la posición del mouse cuando se mueve."""
-        if self.engine.game_map.in_bounds(event.tile.x, event.tile.y):
-            self.engine.mouse_location = (event.tile.x, event.tile.y)
+        pos = event.integer_position
+        if self.engine.game_map.in_bounds(pos.x, pos.y):
+            self.engine.mouse_location = (pos.x, pos.y)
 
     def handle_events(self, event: tcod.event.Event) -> BaseEventHandler:
         """Gestiona eventos para los manejadores de entrada con el motor del juego."""
@@ -218,12 +220,13 @@ class CharacterScreenEventHandler(AskUserEventHandler):
         width = len(self.TITLE) + 4  # Ancho de la ventana, considerando el título.
 
         # Dibuja un marco alrededor de la pantalla de estadísticas.
-        console.draw_frame(
-            x=x,
-            y=y,
-            width=width,
-            height=10,  # Altura del marco de estadísticas.
-            title=self.TITLE,  # Título de la ventana.
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            10,  # Altura del marco de estadísticas.
+            self.TITLE,  # Título de la ventana.
             clear=True,
             fg=(255, 255, 255),  # Color del texto.
             bg=(0, 0, 0),  # Color del fondo.
@@ -347,12 +350,13 @@ class LevelUpEventHandler(AskUserEventHandler):
         x = 40 if self.engine.player.x <= 30 else 0
 
         # Dibuja el marco para la ventana de subida de nivel.
-        console.draw_frame(
-            x=x,
-            y=0,
-            width=35,  # Ancho de la ventana.
-            height=9,  # Altura de la ventana.
-            title=self.TITLE,  # Título de la ventana.
+        draw_frame_with_title(
+            console,
+            x,
+            0,
+            35,  # Ancho de la ventana.
+            9,  # Altura de la ventana.
+            self.TITLE,  # Título de la ventana.
             clear=True,
             fg=(255, 255, 255),  # Color del texto.
             bg=(0, 0, 0),  # Color del fondo.
@@ -465,12 +469,13 @@ class InventoryEventHandler(AskUserEventHandler):
         width = len(self.TITLE + page_indicator) + 4
 
         # Dibuja un marco alrededor del menú de inventario.
-        console.draw_frame(
-            x=x,
-            y=y,
-            width=width,
-            height=height,  # Altura del menú.
-            title=self.TITLE + page_indicator,  # Título con número de página.
+        draw_frame_with_title(
+            console,
+            x,
+            y,
+            width,
+            height,  # Altura del menú.
+            self.TITLE + page_indicator,  # Título con número de página.
             clear=True,
             fg=(255, 255, 255),  # Color del texto.
             bg=(0, 0, 0),  # Color del fondo.
@@ -737,11 +742,16 @@ class StairsConfirmationHandler(AskUserEventHandler):
         frame_x = console.width // 2 - frame_width // 2
         frame_y = console.height // 2 - frame_height // 2
 
-        console.draw_frame(
-            x=frame_x, y=frame_y,
-            width=frame_width, height=frame_height,
-            title=" Escaleras ", clear=True,
-            fg=color.white, bg=color.black,
+        draw_frame_with_title(
+            console,
+            frame_x,
+            frame_y,
+            frame_width,
+            frame_height,
+            " Escaleras ",
+            clear=True,
+            fg=color.white,
+            bg=color.black,
         )
 
         console.print(
@@ -871,12 +881,13 @@ class GameOverEventHandler(EventHandler):
         super().on_render(console)  # Renderiza el estado actual del juego como fondo.
 
         # Dibuja un marco para el menú de Game Over.
-        console.draw_frame(
-            x=20,
-            y=15,
-            width=40,
-            height=7,
-            title="Fin de la partida",
+        draw_frame_with_title(
+            console,
+            20,
+            15,
+            40,
+            7,
+            "Fin de la partida",
             clear=True,
             fg=(255, 255, 255),
             bg=(0, 0, 0),

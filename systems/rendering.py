@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 import components.ai  # Importa el módulo de IA para verificar efectos de confusión.
 from ui import colors as color  # Importa el módulo de colores personalizados.
+from ui.widgets import draw_frame_with_title  # Marco con título sin el parámetro deprecado.
 
 # Este bloque solo importa las clases cuando se está realizando una comprobación de tipos;
 # no se ejecuta en tiempo de ejecución.
@@ -188,12 +189,13 @@ def render_status_effects(console: Console, game_map: GameMap) -> None:
     frame_y = 44
 
     # Dibujar el marco con borde
-    console.draw_frame(
-        x=frame_x,
-        y=frame_y,
-        width=frame_width,
-        height=frame_height,
-        title=" ESTADOS ",
+    draw_frame_with_title(
+        console,
+        frame_x,
+        frame_y,
+        frame_width,
+        frame_height,
+        " ESTADOS ",
         clear=False,
         fg=color.menu_text,
         bg=color.black,
