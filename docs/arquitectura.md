@@ -26,12 +26,12 @@ flowchart TB
     subgraph systems["Sistemas (systems/)"]
         procgen["procgen<br/>Salas, túneles, secretas, spawns<br/>systems/procgen.py:684"]
         actions["actions<br/>Mover, atacar, recoger, equipar<br/>systems/actions.py:30"]
-        rendering["rendering<br/>HUD, efectos, nombres bajo el cursor<br/>systems/rendering.py:54"]
+        rendering["rendering<br/>Barras HUD, nivel, efectos, nombres<br/>systems/rendering.py:70"]
     end
 
     subgraph entities_g["Entidades (entities/)"]
         entity["Entity / Actor / Item<br/>Modelo base con componentes<br/>entities/entity.py:38"]
-        factories["factories<br/>Plantillas de enemigos e ítems<br/>entities/factories.py:19"]
+        factories["factories<br/>Plantillas de enemigos e ítems<br/>entities/factories.py:20"]
     end
 
     subgraph comps["Componentes (components/)"]
@@ -141,8 +141,9 @@ FOV → salas visitadas → render**.
 9. **IA** (`components/ai.py:83`) — `HostileEnemy` (pathfinding, huida al 50 % de vida,
    retorno tras 10 turnos sin ver al jugador), `ConfusedEnemy`, `RangedEnemy`,
    `MimicAI`, `DragonAI`.
-10. **Render** (`systems/rendering.py:54`) — `GameMap.render` + `message_log` + barras
-    de vida/XP, nivel, efectos activos y nombres bajo el cursor.
+10. **Render** (`core/engine.py:126`) — `Engine.render` delega en `GameMap.render` +
+    `message_log` + helpers de `systems/rendering.py`: nombres bajo el cursor (`:54`),
+    barras de vida/XP (`:70`, `:94`), nivel (`:116`) y efectos activos (`:130`).
 11. **Guardado y muerte** (`core/engine.py:163`) — `save_as` delega en
     `core/savegame.py` (formato v1: `RTNSAVE\0` + versión + sha256 + `pickle`/`LZMA` en
     `savegame.sav`, escritura atómica con `os.replace`); `setup_game.load_game` acepta
@@ -163,6 +164,6 @@ Estado al día (`main` en `16f44bb`, 272 tests, ruff limpio):
   pendiente de rediseño.
 - Duplicación conocida, no bloqueante: percepción/huida casi idénticas entre
   `HostileEnemy` y `RangedEnemy` (`components/ai.py:83` vs `:263`) y las cuatro clases
-  de sala repitiendo `intersects`/`get_inner_tiles` (`systems/procgen.py:197-455`).
+  de sala repitiendo `intersects`/`get_inner_tiles` (`systems/procgen.py:197-424`).
 - Cobertura pendiente: `MainMenu`, `get_player_name`, `fade_to_black` y la rama `N` de
   `GameOverEventHandler` (`core/setup_game.py:227+`).
