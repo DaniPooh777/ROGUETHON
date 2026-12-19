@@ -44,7 +44,7 @@ flowchart TB
         hunger["Hunger<br/>Hambre y penalizaciones<br/>components/hunger.py:16"]
     end
 
-    save[("savegame.sav<br/>formato v1: cabecera + sha256 + pickle/LZMA")]
+    save[("savegame.sav<br/>formato v2: cabecera + sha256 + JSON/LZMA")]
 
     main -->|"Abre el menú principal"| setup
     main -->|"Despacha eventos de teclado"| input
@@ -150,23 +150,24 @@ FOV → salas visitadas → render**.
     `message_log` + helpers de `systems/rendering.py`: nombres bajo el cursor (`:55`),
     barras de vida/XP (`:71`, `:95`), nivel (`:117`) y efectos activos (`:131`).
 11. **Guardado y muerte** (`core/engine.py:163`) — `save_as` delega en
-    `core/savegame.py` (formato v1: `RTNSAVE\0` + versión + sha256 + `pickle`/`LZMA` en
-    `savegame.sav`, escritura atómica con `os.replace`); `setup_game.load_game` acepta
-    también los `.sav` legacy sin cabecera; `Fighter.die` borra el archivo resuelto por
-    `core/paths.py` al morir el jugador.
+    `core/savegame.py` (formato v2: `RTNSAVE\0` + versión 2 + sha256 + JSON con tabla
+    de objetos comprimido con `LZMA` en `savegame.sav`, escritura atómica con
+    `os.replace`, sin `pickle`); `setup_game.load_game` inyecta `context`/`console` y
+    rechaza los `.sav` v1/legacy con `SaveError`; `Fighter.die` borra el archivo
+    resuelto por `core/paths.py` al morir el jugador.
 
 ## 4. Hallazgos del análisis
 
-Estado al día (302 tests, ruff limpio):
+Estado al día (321 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
   (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y
   `schedule_task`/`process_scheduled_tasks` tienen efecto; las acciones imposibles no
   consumen turno. `PlayerDied` ya no existe: la muerte se detecta por `is_alive` y lleva
   a `GameOverEventHandler`.
-- El guardado vive en `core/savegame.py` y la ruta en `core/paths.py`. El formato v1
-  sigue usando `pickle` al cargar: un `.sav` ajeno es superficie de ejecución de código,
-  pendiente de rediseño.
+- El guardado vive en `core/savegame.py` y la ruta en `core/paths.py`. El formato v2
+  usa JSON + LZMA con tabla de objetos (identidad y ciclos preservados) y no usa
+  `pickle`; las partidas v1/legacy se rechazan con `SaveError`.
 - Deduplicación hecha: `BaseAI` concentra los helpers compartidos (`components/ai.py:41`)
   que usan `HostileEnemy` (`:170`), `RangedEnemy` (`:277`), `MimicAI` y `DragonAI`; las
   salas comparten `BaseRoom` (`systems/procgen.py:206`) y `_add_rect_tiles` (`:199`).
