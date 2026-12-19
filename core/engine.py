@@ -20,14 +20,13 @@ from components.base_component import (
 )  # Importa la clase base para componentes.
 from ui.message_log import MessageLog  # Importa el sistema de registro de mensajes.
 
-import lzma  # Importa el módulo lzma para la compresión de datos.
-import pickle  # Importa el módulo pickle para la serialización de objetos.
+from core import paths  # Rutas de archivos independientes del directorio de trabajo.
+from core import savegame  # Codifica y escribe la partida de forma atómica.
+import systems.rendering as render_functions  # Importa funciones de renderizado personalizadas.
 import tcod  # Importa la biblioteca tcod para gráficos y operaciones relacionadas con el juego.
-import tcod.event  # Asegúrate de que tcod.event esté importado
 from ui import colors as color  # Importa el módulo de colores personalizados.
 import core.exceptions as exceptions  # Importa las excepciones personalizadas.
-from core import paths  # Rutas de archivos independientes del directorio de trabajo.
-import systems.rendering as render_functions  # Importa funciones de renderizado personalizadas.
+import tcod.event  # Asegúrate de que tcod.event esté importado
 
 # Este bloque solo importa las clases cuando se está realizando una comprobación de tipos, no se ejecuta en tiempo de ejecución.
 if TYPE_CHECKING:
@@ -164,23 +163,7 @@ class Engine:
 
     def save_as(self, filename: str) -> None:
         """Guarda el estado del motor del juego en un archivo comprimido, excluyendo el contexto y la consola."""
-        context = self.context  # Excluye el contexto temporalmente.
-        console = self.console  # Excluye la consola temporalmente.
-
-        self.context = None  # Elimina el contexto del motor.
-        self.console = None  # Elimina la consola del motor.
-
-        try:
-            save_data = lzma.compress(
-                pickle.dumps(self)
-            )  # Serializa y comprime el estado del motor.
-            with open(
-                filename, "wb"
-            ) as f:  # Abre el archivo en modo escritura binaria.
-                f.write(save_data)  # Escribe los datos en el archivo.
-        finally:
-            self.context = context  # Restaura el contexto.
-            self.console = console  # Restaura la consola.
+        savegame.save(self, filename)  # Delega la codificación y la escritura atómica en core.savegame.
 
     def handle_events(self, events: list[tcod.event.Event]) -> None:
         """Maneja los eventos del juego, incluyendo el guardado al salir."""

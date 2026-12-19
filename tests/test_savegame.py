@@ -1,0 +1,163 @@
+"""Tests for the versioned save format (core.savegame): magic, checksum, atomic writes.
+
+Pinned behavior:
+  - a save/load roundtrip preserves engine state and injects the passed context/console;
+  - saving is atomic: no `.tmp` leftovers and the old file survives a failed save;
+  - legacy raw xz saves (pre-versioning) still load;
+  - corrupted, truncated, newer-version or non-Engine payloads raise SaveError;
+  - load() on a missing path raises the original FileNotFoundError.
+"""
+
+import hashlib
+import lzma
+import pickle
+import struct
+
+import core.tile_types as tile_types
+import core.savegame as savegame
+from components.ai import BaseAI
+from components.equipment import Equipment
+from components.fighter import Fighter
+from components.inventory import Inventory
+from components.level import Level
+from core.engine import Engine
+from core.game_map import GameMap
+from entities.entity import Actor
+import pytest
+
+
+def make_player(x=5, y=5):
+    return Actor(
+        x=x,
+        y=y,
+        name="Player",
+        ai_cls=BaseAI,
+        equipment=Equipment(),
+        fighter=Fighter(hp=30, base_defense=2, base_power=5),
+        inventory=Inventory(capacity=26),
+        level=Level(level_up_base=200),
+    )
+
+
+def make_engine(player, size=20):
+    engine = Engine(player, None, None)
+    game_map = GameMap(engine, size, size, entities=[player])
+    engine.game_map = game_map
+    player.place(player.x, player.y, game_map)
+    game_map.tiles[2:18, 2:18] = tile_types.floor
+    return engine
+
+
+def test_save_then_load_roundtrip_preserves_state(tmp_path):
+    player = make_player()
+    engine = make_engine(player)
+    engine.turn_count = 7
+    path = tmp_path / "savegame-roundtrip.sav"
+
+    savegame.save(engine, str(path))
+
+    # El motor guardado conserva su contexto y consola originales tras el guardado.
+    assert engine.context is None
+    assert engine.console is None
+
+    context, console = object(), object()
+    loaded = savegame.load(str(path), context, console)
+
+    assert isinstance(loaded, Engine)
+    assert loaded.player.name == engine.player.name
+    assert loaded.turn_count == 7
+    assert loaded.game_map.width == engine.game_map.width
+    assert loaded.game_map.height == engine.game_map.height
+    assert loaded.context is context
+    assert loaded.console is console
+
+
+def test_successful_save_leaves_no_temp_files(tmp_path):
+    player = make_player()
+    engine = make_engine(player)
+    path = tmp_path / "savegame-clean.sav"
+
+    savegame.save(engine, str(path))
+
+    assert [p.name for p in tmp_path.iterdir()] == [path.name]
+
+
+def test_failed_save_keeps_the_old_file_and_leaves_no_temp_files(tmp_path, monkeypatch):
+    player = make_player()
+    engine = make_engine(player)
+    path = tmp_path / "savegame-atomic.sav"
+    path.write_bytes(b"old-bytes")
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(savegame.pickle, "dumps", boom)
+
+    with pytest.raises(RuntimeError):
+        savegame.save(engine, str(path))
+
+    assert path.read_bytes() == b"old-bytes"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_legacy_raw_xz_save_still_loads(tmp_path):
+    player = make_player()
+    engine = make_engine(player)
+    path = tmp_path / "legacy.sav"
+    path.write_bytes(lzma.compress(pickle.dumps(engine)))
+
+    loaded = savegame.loads(path.read_bytes())
+    assert isinstance(loaded, Engine)
+    assert loaded.player.name == engine.player.name
+
+    loaded = savegame.load(str(path), "ctx", "console")
+    assert loaded.context == "ctx"
+    assert loaded.console == "console"
+
+
+def test_corrupted_body_raises_saveerror():
+    engine = make_engine(make_player())
+    data = bytearray(savegame.dumps(engine))
+    # Un byte dentro del body (tras la cabecera de 44 bytes).
+    data[len(data) // 2] ^= 0xFF
+
+    with pytest.raises(savegame.SaveError):
+        savegame.loads(bytes(data))
+
+
+def test_truncated_file_raises_saveerror():
+    engine = make_engine(make_player())
+    data = savegame.dumps(engine)
+
+    with pytest.raises(savegame.SaveError):
+        savegame.loads(data[: len(data) // 2])
+
+
+def test_newer_version_raises_saveerror_naming_the_version():
+    engine = make_engine(make_player())
+    data = bytearray(savegame.dumps(engine))
+    struct.pack_into("<I", data, len(savegame.MAGIC), 999)
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(bytes(data))
+
+    assert "999" in str(excinfo.value)
+    assert str(savegame.SAVE_VERSION) in str(excinfo.value)
+
+
+def test_valid_envelope_with_non_engine_payload_raises_saveerror():
+    body = lzma.compress(pickle.dumps(["not", "an", "engine"]))
+    envelope = (
+        savegame.MAGIC
+        + struct.pack("<I", savegame.SAVE_VERSION)
+        + hashlib.sha256(body).digest()
+        + body
+    )
+
+    with pytest.raises(savegame.SaveError):
+        savegame.loads(envelope)
+
+
+def test_load_on_a_missing_path_raises_file_not_found(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        savegame.load(str(tmp_path / "nope.sav"), None, None)

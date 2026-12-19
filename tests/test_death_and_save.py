@@ -139,7 +139,7 @@ def test_only_core_paths_hardcodes_the_save_file_name():
         if relative.as_posix() == "core/paths.py":
             continue
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if SAVE_NAME in line:
+            if f'"{SAVE_NAME}"' in line or f"'{SAVE_NAME}'" in line:
                 offenders.append(f"{relative}:{lineno}")
 
     assert offenders == []

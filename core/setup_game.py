@@ -15,8 +15,6 @@ from core.engine import Engine  # La clase principal para el motor del juego.
 from core.game_map import GameWorld  # La clase que define el mundo del juego.
 
 import copy  # Para hacer copias profundas de objetos.
-import lzma  # Para comprimir y descomprimir datos con el algoritmo LZMA.
-import pickle  # Para serializar y deserializar objetos Python.
 import traceback  # Para capturar y mostrar rastros de errores.
 import time  # Para manejar pausas y temporizadores.
 import tcod  # Librería principal para crear roguelikes.
@@ -25,6 +23,7 @@ import entities.factories as entity_factories  # Factores para crear entidades (
 from ui import input_handlers  # Gestiona las entradas del usuario.
 import core.exceptions as exceptions  # Maneja excepciones personalizadas.
 from core import paths  # Rutas de archivos independientes del directorio de trabajo.
+from core import savegame  # Formato y E/S de las partidas guardadas.
 import sys  # Para manejar la ruta del script y el ejecutable.
 import os  # Para manejar rutas de archivos y directorios.
 
@@ -94,18 +93,9 @@ def load_game(
     filename: str, context: tcod.context.Context, console: tcod.Console
 ) -> Engine:
     """Carga una instancia de Engine desde un archivo y restaura el contexto y la consola."""
-    with open(filename, "rb") as f:
-        engine = pickle.loads(
-            lzma.decompress(f.read())
-        )  # Descomprime y carga el objeto.
-    assert isinstance(
-        engine, Engine
-    )  # Asegura que el objeto cargado es una instancia de Engine.
-
-    engine.context = context  # Restaura el contexto.
-    engine.console = console  # Restaura la consola.
-
-    return engine  # Devuelve el motor cargado.
+    return savegame.load(
+        filename, context, console
+    )  # Delega la decodificación y validación en core.savegame.
 
 
 # Función para obtener el nombre del jugador (desde un cuadro de texto).
