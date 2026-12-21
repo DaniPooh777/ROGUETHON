@@ -64,14 +64,24 @@ def main() -> None:
             )
 
             try:
+                needs_render = True
                 while True:
-                    root_console.clear()
-                    handler.on_render(console=root_console)
-                    context.present(root_console)
+                    if needs_render:
+                        root_console.clear()
+                        handler.on_render(console=root_console)
+                        context.present(root_console)
 
+                    # Estado previo al lote de eventos, para decidir el salto de render.
+                    before_handler = handler
+                    scheduled_pending = False
+                    mouse_before = None
                     if isinstance(handler, input_handlers.EventHandler):
+                        mouse_before = handler.engine.mouse_location
+                        scheduled_pending = bool(handler.engine.scheduled_tasks)
                         handler.engine.process_scheduled_tasks()
 
+                    events: list[tcod.event.Event] = []
+                    failed = False
                     try:
                         for event in tcod.event.wait():
                             context.convert_event(event)
@@ -84,13 +94,31 @@ def main() -> None:
 
                             # Pasar TODOS los eventos al handler (incluye MouseMotion)
                             handler = handler.handle_events(event)
+                            events.append(event)
 
                     except Exception:
+                        failed = True
                         traceback.print_exc()
                         if isinstance(handler, input_handlers.EventHandler):
                             handler.engine.message_log.add_message(
                                 traceback.format_exc(), color.error
                             )
+
+                    if isinstance(handler, input_handlers.EventHandler):
+                        mouse_after = handler.engine.mouse_location
+                    else:
+                        mouse_after = None
+
+                    # Renderiza siempre tras excepciones, tareas pendientes, cambios de
+                    # handler o eventos con efecto; solo se salta el lote MouseMotion no-op.
+                    needs_render = failed or _should_rerender_after_events(
+                        events=events,
+                        before_handler=before_handler,
+                        after_handler=handler,
+                        mouse_before=mouse_before,
+                        mouse_after=mouse_after,
+                        scheduled_pending=scheduled_pending,
+                    )
 
             except exceptions.QuitWithoutSaving:
                 break
@@ -100,6 +128,33 @@ def main() -> None:
 
             except BaseException:
                 raise
+
+
+def _should_rerender_after_events(
+    events: list[tcod.event.Event],
+    before_handler: input_handlers.BaseEventHandler,
+    after_handler: input_handlers.BaseEventHandler,
+    mouse_before: tuple[int, int] | None,
+    mouse_after: tuple[int, int] | None,
+    scheduled_pending: bool,
+) -> bool:
+    """Decide si se debe renderizar tras procesar un lote de eventos.
+
+    Devuelve False (se salta el render) solo en el caso seguro: el handler no
+    cambió, no había tareas programadas pendientes, y todos los eventos del
+    lote son MouseMotion que no cambiaron nada visible (para handlers con
+    motor, engine.mouse_location se mantiene igual).
+    """
+    if before_handler is not after_handler:
+        return True
+    if scheduled_pending:
+        return True
+    for event in events:
+        if not isinstance(event, tcod.event.MouseMotion):
+            return True
+    return isinstance(before_handler, input_handlers.EventHandler) and (
+        mouse_before != mouse_after
+    )
 
 
 # Punto de entrada del script, que llama a la función principal y maneja excepciones globales.

@@ -135,17 +135,14 @@ def render_status_effects(console: Console, game_map: GameMap) -> None:
     También muestra el estado de hambre del jugador.
     """
 
-    # Colores basados en los pergaminos correspondientes
-    COLOR_INVISIBILITY = (128, 128, 255)  # Azul - Pergamino invisible
-    COLOR_DEFENSE = (0, 191, 255)  # Azul claro - Pergamino defensivo
-    COLOR_IMMUNITY = (255, 165, 0)  # Naranja - Pergamino de inmunidad
-    COLOR_CONFUSION = (207, 63, 255)  # Púrpura - Pergamino de confusión
-    COLOR_NO_EFFECT = (128, 128, 128)  # Gris - Sin efectos
-    
-    # Colores para estado de hambre
-    COLOR_HUNGRY = (255, 255, 100)  # Amarillo
-    COLOR_WEAK = (255, 165, 0)  # Naranja
-    COLOR_MORIBUND = (255, 50, 50)  # Rojo
+    # Marco con altura fija
+    frame_width = 24
+    frame_height = 5  # Altura fija
+    frame_x = 55
+    frame_y = 44
+
+    # Máximo de efectos mostrables (2 por línea); recolectar más no cambia el pixel.
+    max_effects = 2 * (frame_height - 1)
 
     # Recolectar efectos activos de todos los actores
     effects = []
@@ -182,11 +179,9 @@ def render_status_effects(console: Console, game_map: GameMap) -> None:
         if isinstance(actor.ai, components.ai.ConfusedEnemy):
             effects.append((COLOR_CONFUSION, f"Confusion {actor.ai.turns_remaining}"))
 
-    # Marco con altura fija
-    frame_width = 24
-    frame_height = 5  # Altura fija
-    frame_x = 55
-    frame_y = 44
+        # Los efectos sobrantes no caben en el marco: dejar de recolectar.
+        if len(effects) >= max_effects:
+            break
 
     # Dibujar el marco con borde
     draw_frame_with_title(
@@ -203,21 +198,17 @@ def render_status_effects(console: Console, game_map: GameMap) -> None:
 
     # Mostrar los efectos o mensaje de "sin efectos"
     if effects:
-        # Mostrar hasta 2 efectos por línea
-        lines = []
-        for i in range(0, len(effects), 2):
+        # Mostrar hasta 2 efectos por línea, sin construir la lista intermedia.
+        for line_index, i in enumerate(range(0, len(effects), 2)):
+            if line_index >= frame_height - 1:  # No exceder la altura del marco
+                break
             line = "  ".join([text for _, text in effects[i : i + 2]])
-            lines.append(line)
-
-        # Mostrar cada línea
-        for i, line in enumerate(lines):
-            if i < frame_height - 1:  # No exceder la altura del marco
-                console.print(
-                    x=frame_x + 1,
-                    y=frame_y + 1 + i,
-                    string=line,
-                    fg=color.menu_text,
-                )
+            console.print(
+                x=frame_x + 1,
+                y=frame_y + 1 + line_index,
+                string=line,
+                fg=color.menu_text,
+            )
     else:
         console.print(
             x=frame_x + 1,
@@ -225,5 +216,22 @@ def render_status_effects(console: Console, game_map: GameMap) -> None:
             string="Sin efectos activos",
             fg=COLOR_NO_EFFECT,
         )
+
+
+# Colores de efectos de estado definidos a nivel de módulo (se resuelven en tiempo
+# de llamada); se colocan al FINAL del archivo para no desplazar los números de
+# línea de las funciones citados por docs/arquitectura.md.
+
+# Colores basados en los pergaminos correspondientes
+COLOR_INVISIBILITY = (128, 128, 255)  # Azul - Pergamino invisible
+COLOR_DEFENSE = (0, 191, 255)  # Azul claro - Pergamino defensivo
+COLOR_IMMUNITY = (255, 165, 0)  # Naranja - Pergamino de inmunidad
+COLOR_CONFUSION = (207, 63, 255)  # Púrpura - Pergamino de confusión
+COLOR_NO_EFFECT = (128, 128, 128)  # Gris - Sin efectos
+
+# Colores para estado de hambre
+COLOR_HUNGRY = (255, 255, 100)  # Amarillo
+COLOR_WEAK = (255, 165, 0)  # Naranja
+COLOR_MORIBUND = (255, 50, 50)  # Rojo
 
 
