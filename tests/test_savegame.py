@@ -259,6 +259,26 @@ def arrays_equal(a, b):
     )
 
 
+def tampered_payload(mutate):
+    """Archivo v2 con checksum valido: muta el JSON de una partida real y recalcula el sha256."""
+    engine = make_full_engine()
+    payload = payload_of(savegame.dumps(engine))
+    mutate(payload)
+    return envelope_from_payload(payload)
+
+
+def _ndarray_field(array):
+    """Valor del campo $ndarray coherente: bytes base64, shape y dtype del array dado."""
+    return {
+        "$ndarray": {
+            "b64": base64.b64encode(array.tobytes(order="C")).decode("ascii"),
+            "shape": list(array.shape),
+            "dtype": "tile_dt" if array.dtype == tile_types.tile_dt else "bool",
+            "order": "C",
+        }
+    }
+
+
 # --------------------------------------------------------------------------
 # S4/S5: roundtrip completo del grafo
 # --------------------------------------------------------------------------
@@ -651,11 +671,13 @@ def test_root_id_out_of_range_raises_the_decode_error():
     assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
 
 
-def test_tiles_with_a_wrong_shape_raise_the_decode_error():
+def test_tiles_with_a_declared_shape_that_differs_from_the_map_raise_the_decode_error():
+    # La shape declarada (10, 20) es coherente con sus bytes base64 y distinta de la
+    # del mapa (20, 20): la validación de shape contra width/height es la que rechaza.
     engine = make_full_engine()
     payload = payload_of(savegame.dumps(engine))
     game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
-    game_map["v"]["tiles"]["$ndarray"]["shape"] = [4, 4]
+    game_map["v"]["tiles"] = _ndarray_field(np.zeros((10, 20), dtype=tile_types.tile_dt))
 
     with pytest.raises(savegame.SaveError) as excinfo:
         savegame.loads(envelope_from_payload(payload))
@@ -699,6 +721,242 @@ def test_top_level_payload_with_extra_field_raises_the_decode_error():
         savegame.loads(envelope_from_payload(payload))
 
     assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+
+
+# --------------------------------------------------------------------------
+# S1-S4/S5: endurecimiento del decoder (descompresión acotada, tipos, dtype, grafo)
+# --------------------------------------------------------------------------
+
+
+_EXACT_SIZE_MESSAGE = (
+    "El archivo de partida está corrupto (el cuerpo descomprimido excede el tamaño máximo permitido)."
+)
+_HEADER_LEN = len(savegame.MAGIC) + 4 + 32
+
+
+def test_lzma_body_decompressing_beyond_the_limit_raises_the_exact_size_message():
+    body = lzma.compress(b"\x00" * (savegame.MAX_DECOMPRESSED_BYTES + 1))
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert str(excinfo.value) == _EXACT_SIZE_MESSAGE
+
+
+def test_truncated_lzma_stream_raises_the_exact_size_message():
+    engine = make_full_engine()
+    data = savegame.dumps(engine)
+    truncated_body = data[_HEADER_LEN:][: (len(data) - _HEADER_LEN) // 2]
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, truncated_body))
+
+    assert str(excinfo.value) == _EXACT_SIZE_MESSAGE
+
+
+def test_body_decompressing_to_exactly_the_limit_passes_decompression_and_fails_as_json():
+    # El límite es inclusivo: un cuerpo que descomprime a exactamente MAX bytes
+    # supera la descompresión y falla después como JSON, no por tamaño.
+    body = lzma.compress(b"\x00" * savegame.MAX_DECOMPRESSED_BYTES)
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "tamaño máximo" not in str(excinfo.value)
+
+
+def test_tiles_with_a_bool_dtype_raise_the_decode_error():
+    # Shape correcta y dtype booleano: solo la validación de dtype debe rechazarla.
+    engine = make_full_engine()
+    payload = payload_of(savegame.dumps(engine))
+    game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
+    game_map["v"]["tiles"] = _ndarray_field(np.zeros((20, 20), dtype=bool))
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope_from_payload(payload))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+
+
+def test_visible_with_a_tile_dtype_raises_the_decode_error():
+    engine = make_full_engine()
+    payload = payload_of(savegame.dumps(engine))
+    game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
+    game_map["v"]["visible"] = _ndarray_field(np.zeros((20, 20), dtype=tile_types.tile_dt))
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope_from_payload(payload))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+
+
+def test_explored_with_a_tile_dtype_raises_the_decode_error():
+    engine = make_full_engine()
+    payload = payload_of(savegame.dumps(engine))
+    game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
+    game_map["v"]["explored"] = _ndarray_field(np.zeros((20, 20), dtype=tile_types.tile_dt))
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope_from_payload(payload))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+
+
+def test_fighter_max_hp_as_a_string_raises_the_decode_error():
+    def mutate(payload):
+        fighter = next(o for o in payload["objects"] if o["t"] == "Fighter")
+        fighter["v"]["max_hp"] = "30"
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "max_hp" in str(excinfo.value)
+
+
+def test_fighter_max_hp_as_a_bool_raises_the_decode_error():
+    def mutate(payload):
+        fighter = next(o for o in payload["objects"] if o["t"] == "Fighter")
+        fighter["v"]["max_hp"] = True
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "max_hp" in str(excinfo.value)
+
+
+def test_fighter_hp_negative_raises_the_decode_error():
+    def mutate(payload):
+        fighter = next(o for o in payload["objects"] if o["t"] == "Fighter")
+        fighter["v"]["_hp"] = -1
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "_hp" in str(excinfo.value)
+
+
+def test_actor_x_as_a_float_raises_the_decode_error():
+    def mutate(payload):
+        actor = next(o for o in payload["objects"] if o["t"] == "Actor")
+        actor["v"]["x"] = 5.0
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "x" in str(excinfo.value)
+
+
+def test_actor_x_negative_raises_the_decode_error():
+    def mutate(payload):
+        actor = next(o for o in payload["objects"] if o["t"] == "Actor")
+        actor["v"]["x"] = -1
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "x" in str(excinfo.value)
+
+
+def test_inventory_negative_capacity_raises_the_decode_error():
+    def mutate(payload):
+        inventory = next(o for o in payload["objects"] if o["t"] == "Inventory")
+        inventory["v"]["capacity"] = -1
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "capacity" in str(excinfo.value)
+
+
+def test_engine_debug_mode_as_an_int_raises_the_decode_error():
+    def mutate(payload):
+        engine_entry = payload["objects"][payload["root"]]
+        engine_entry["v"]["debug_mode"] = 1
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "debug_mode" in str(excinfo.value)
+
+
+def test_actor_typed_ref_to_the_wrong_class_raises_the_decode_error():
+    def mutate(payload):
+        goblin = next(o for o in payload["objects"] if o["t"] == "Actor" and o["v"]["name"] == "Goblin")
+        fighter_index = next(i for i, o in enumerate(payload["objects"]) if o["t"] == "Fighter")
+        goblin["v"]["ai"] = {"$ref": fighter_index}
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "Fighter" in str(excinfo.value)
+
+
+def test_engine_player_ref_to_a_non_actor_raises_the_decode_error():
+    def mutate(payload):
+        item_index = next(i for i, o in enumerate(payload["objects"]) if o["t"] == "Item")
+        payload["objects"][payload["root"]]["v"]["player"] = {"$ref": item_index}
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "Item" in str(excinfo.value)
+
+
+def test_actor_ai_whose_entity_is_another_actor_raises_the_decode_error():
+    def mutate(payload):
+        goblin = next(o for o in payload["objects"] if o["t"] == "Actor" and o["v"]["name"] == "Goblin")
+        archer_ai_index = next(i for i, o in enumerate(payload["objects"]) if o["t"] == "RangedEnemy")
+        goblin["v"]["ai"] = {"$ref": archer_ai_index}
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+
+
+def test_game_map_width_above_the_maximum_dimension_raises_the_decode_error():
+    # Arrays reconstruidos con la shape declarada: la violación del límite de
+    # dimensión es la única validación que puede rechazar la carga.
+    def mutate(payload):
+        game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
+        shape = (savegame.MAX_MAP_DIMENSION + 1, 20)
+        game_map["v"]["width"] = shape[0]
+        game_map["v"]["tiles"] = _ndarray_field(np.zeros(shape, dtype=tile_types.tile_dt))
+        game_map["v"]["visible"] = _ndarray_field(np.zeros(shape, dtype=bool))
+        game_map["v"]["explored"] = _ndarray_field(np.zeros(shape, dtype=bool))
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "width" in str(excinfo.value)
+
+
+def test_loads_accepts_optional_states_none_ai_empty_slots_and_no_hunger():
+    engine = make_full_engine()
+    player = engine.player
+    player.ai = None
+    player.equipment.weapon = None
+    player.equipment.armor = None
+    player.inventory.items.clear()
+    player.hunger = None
+
+    loaded = savegame.loads(savegame.dumps(engine))
+
+    assert loaded.player.ai is None
+    assert loaded.player.equipment.weapon is None
+    assert loaded.player.equipment.armor is None
+    assert loaded.player.inventory.items == []
 
 
 # --------------------------------------------------------------------------

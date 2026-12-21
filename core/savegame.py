@@ -14,7 +14,9 @@ scheduled_tasks en [], y `load()` inyecta el contexto y la consola actuales.
 
 Las partidas de formatos anteriores (v1 y el flujo xz previo al versionado) se
 rechazan con SaveError. Cualquier problema de lectura se convierte en SaveError
-para no filtrar errores crudos de lzma/JSON.
+para no filtrar errores crudos de lzma/JSON. La descompresión del cuerpo está
+acotada a MAX_DECOMPRESSED_BYTES y el decoder valida tipos, rangos, dtypes de
+array e invariantes del grafo antes de devolver el motor.
 """
 
 from __future__ import (
@@ -26,6 +28,7 @@ import contextlib  # Para suprimir errores de limpieza best effort.
 import hashlib  # Para el checksum sha256 del cuerpo del archivo.
 import json  # Para codificar y decodificar el payload del formato v2.
 import lzma  # Para comprimir y descomprimir el estado serializado.
+import math  # Para descartar números no finitos (inf/nan) en campos numéricos.
 import os  # Para operaciones de sistema de archivos (fsync, replace, etc.).
 import struct  # Para empaquetar el número de versión.
 import tempfile  # Para crear el archivo temporal de la escritura atómica.
@@ -53,6 +56,9 @@ if TYPE_CHECKING:
 
 MAGIC = b"RTNSAVE\x00"  # Marca del formato versionado (sin cambios desde v1).
 SAVE_VERSION = 2  # Versión actual del formato de guardado.
+
+MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024  # Techo del cuerpo LZMA descomprimido.
+MAX_MAP_DIMENSION = 1024  # Dimensión máxima por eje de un mapa cargado.
 
 _HEADER_LEN = len(MAGIC) + 4 + 32  # Longitud de la cabecera: magic + versión + checksum.
 
@@ -223,6 +229,341 @@ _OPTIONAL_FIELDS: dict[str, set[str]] = {"Actor": {"hunger"}}
 _ENUMS: dict[str, type[Enum]] = {
     "RenderOrder": RenderOrder,
     "EquipmentType": EquipmentType,
+}
+
+
+# --------------------------------------------------------------------------
+# Validación por campo (S2): tipo y rango de cada campo primitivo del grafo.
+# --------------------------------------------------------------------------
+
+
+def _invalid_field(field: str, detail: str) -> SaveError:
+    return SaveError(f"{_DECODE_ERROR_PREFIX}: el campo {field} {detail}.")
+
+
+def _int_rule(field: str, minimum: int = 0):
+    def check(value):
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            raise _invalid_field(field, f"debe ser un entero mayor o igual que {minimum} (se recibió {value!r})")
+
+    return check
+
+
+def _dimension_rule(field: str):
+    def check(value):
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_MAP_DIMENSION:
+            raise _invalid_field(
+                field, f"debe ser un entero entre 1 y {MAX_MAP_DIMENSION} (se recibió {value!r})"
+            )
+
+    return check
+
+
+def _number_rule(field: str, minimum: float = 0.0):
+    def check(value):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise _invalid_field(field, f"debe ser un número (se recibió {value!r})")
+        if not math.isfinite(value) or value < minimum:
+            raise _invalid_field(
+                field, f"debe ser un número finito mayor o igual que {minimum} (se recibió {value!r})"
+            )
+
+    return check
+
+
+def _bool_rule(field: str):
+    def check(value):
+        if not isinstance(value, bool):
+            raise _invalid_field(field, f"debe ser un booleano (se recibió {value!r})")
+
+    return check
+
+
+def _str_rule(field: str):
+    def check(value):
+        if not isinstance(value, str):
+            raise _invalid_field(field, f"debe ser una cadena (se recibió {type(value).__name__})")
+
+    return check
+
+
+def _enum_rule(field: str, enum_cls: type[Enum]):
+    def check(value):
+        if not isinstance(value, enum_cls):
+            raise _invalid_field(
+                field, f"debe ser un {enum_cls.__name__} (se recibió {type(value).__name__})"
+            )
+
+    return check
+
+
+def _ref_rule(field: str, *type_names: str, none: bool = False):
+    """Validador de campos tipados: la referencia debe resolver al tipo esperado (o base admitida)."""
+
+    def check(value):
+        if value is None:
+            if none:
+                return
+            raise _invalid_field(field, "no puede ser None")
+        registry = _get_registry()
+        classes = tuple(registry[name] for name in type_names)
+        if not isinstance(value, classes):
+            raise _invalid_field(
+                field,
+                f"debe ser una instancia de {' o '.join(type_names)} (se recibió {type(value).__name__})",
+            )
+
+    return check
+
+
+def _tuple_rule(field: str, size: int, minimum: int = 0):
+    def check(value):
+        if (
+            not isinstance(value, tuple)
+            or len(value) != size
+            or any(
+                isinstance(item, bool) or not isinstance(item, int) or item < minimum for item in value
+            )
+        ):
+            raise _invalid_field(
+                field, f"debe ser una tupla de {size} enteros mayores o iguales que {minimum} (se recibió {value!r})"
+            )
+
+    return check
+
+
+def _color_rule(field: str):
+    def check(value):
+        if (
+            not isinstance(value, tuple)
+            or len(value) != 3
+            or any(
+                isinstance(item, bool) or not isinstance(item, int) or not 0 <= item <= 255 for item in value
+            )
+        ):
+            raise _invalid_field(field, f"debe ser una tupla de 3 enteros entre 0 y 255 (se recibió {value!r})")
+
+    return check
+
+
+def _list_rule(field: str, element_check):
+    def check(value):
+        if not isinstance(value, list):
+            raise _invalid_field(field, f"debe ser una lista (se recibió {type(value).__name__})")
+        for element in value:
+            element_check(element)
+
+    return check
+
+
+def _set_rule(field: str, element_check):
+    def check(value):
+        if not isinstance(value, set):
+            raise _invalid_field(field, f"debe ser un conjunto (se recibió {type(value).__name__})")
+        for element in value:
+            element_check(element)
+
+    return check
+
+
+def _stats_rule(field: str):
+    def check(value):
+        if value is None:
+            return
+        if not isinstance(value, dict):
+            raise _invalid_field(field, f"debe ser un objeto o None (se recibió {type(value).__name__})")
+        for key, item in value.items():
+            if not isinstance(key, str) or isinstance(item, bool) or not isinstance(item, int):
+                raise _invalid_field(field, f"debe mapear cadenas a enteros (par inválido {key!r}: {item!r})")
+
+    return check
+
+
+_ENTITY_FIELD_RULES = {
+    "parent": _ref_rule("parent", "GameMap", "Inventory"),
+    "x": _int_rule("x"),
+    "y": _int_rule("y"),
+    "char": _str_rule("char"),
+    "color": _color_rule("color"),
+    "blocks_movement": _bool_rule("blocks_movement"),
+    "render_order": _enum_rule("render_order", RenderOrder),
+}
+_ACTOR_FIELD_RULES = {
+    **_ENTITY_FIELD_RULES,
+    "ai": _ref_rule("ai", "BaseAI", none=True),
+    "equipment": _ref_rule("equipment", "Equipment"),
+    "fighter": _ref_rule("fighter", "Fighter"),
+    "inventory": _ref_rule("inventory", "Inventory"),
+    "level": _ref_rule("level", "Level"),
+    "invisibility_turns": _int_rule("invisibility_turns"),
+    "hunger": _ref_rule("hunger", "Hunger", none=True),
+}
+_ITEM_FIELD_RULES = {
+    **_ENTITY_FIELD_RULES,
+    "consumable": _ref_rule("consumable", "Consumable", none=True),
+    "equippable": _ref_rule("equippable", "Equippable", none=True),
+}
+_EQUIPPABLE_FIELD_RULES = {
+    "parent": _ref_rule("parent", "Item"),
+    "equipment_type": _enum_rule("equipment_type", EquipmentType),
+    "power_bonus": _int_rule("power_bonus"),
+    "defense_bonus": _int_rule("defense_bonus"),
+}
+_CONSUMABLE_FIELD_RULES = {"parent": _ref_rule("parent", "Item")}
+_AI_ENTITY_FIELD_RULES = {"entity": _ref_rule("entity", "Actor")}
+_PATH_RULE = _list_rule("path", _tuple_rule("path", 2))
+_HOSTILE_FIELD_RULES = {
+    **_AI_ENTITY_FIELD_RULES,
+    "path": _PATH_RULE,
+    "initial_x": _int_rule("initial_x"),
+    "initial_y": _int_rule("initial_y"),
+    "turns_without_target": _int_rule("turns_without_target"),
+    "search_range": _int_rule("search_range"),
+    "fear_threshold": _number_rule("fear_threshold"),
+    "fear_turns": _int_rule("fear_turns"),
+}
+
+_FIELD_RULES: dict[str, dict] = {
+    "Engine": {
+        "message_log": _ref_rule("message_log", "MessageLog"),
+        "player": _ref_rule("player", "Actor"),
+        "game_map": _ref_rule("game_map", "GameMap"),
+        "game_world": _ref_rule("game_world", "GameWorld"),
+        "turn_count": _int_rule("turn_count"),
+        "last_player_name": _str_rule("last_player_name"),
+        "mouse_location": _tuple_rule("mouse_location", 2),
+        "debug_mode": _bool_rule("debug_mode"),
+        "debug_god_mode": _bool_rule("debug_god_mode"),
+        "debug_original_stats": _stats_rule("debug_original_stats"),
+    },
+    "GameWorld": {
+        "engine": _ref_rule("engine", "Engine"),
+        "map_width": _dimension_rule("map_width"),
+        "map_height": _dimension_rule("map_height"),
+        "max_rooms": _int_rule("max_rooms", 1),
+        "room_min_size": _int_rule("room_min_size"),
+        "room_max_size": _int_rule("room_max_size"),
+        "current_floor": _int_rule("current_floor"),
+    },
+    "GameMap": {
+        "engine": _ref_rule("engine", "Engine"),
+        "width": _dimension_rule("width"),
+        "height": _dimension_rule("height"),
+        "entities": _set_rule("entities", _ref_rule("entities", "Entity")),
+        "downstairs_location": _tuple_rule("downstairs_location", 2),
+        "rooms": _list_rule("rooms", _tuple_rule("rooms", 4)),
+        "visited_rooms": _set_rule("visited_rooms", _int_rule("visited_rooms")),
+    },
+    "Entity": _ENTITY_FIELD_RULES,
+    "Actor": _ACTOR_FIELD_RULES,
+    "Item": _ITEM_FIELD_RULES,
+    "MessageLog": {
+        "messages": _list_rule("messages", _ref_rule("messages", "Message")),
+    },
+    "Message": {
+        "plain_text": _str_rule("plain_text"),
+        "fg": _color_rule("fg"),
+        "count": _int_rule("count", 1),
+    },
+    "Fighter": {
+        "parent": _ref_rule("parent", "Actor"),
+        "max_hp": _int_rule("max_hp", 1),
+        "_hp": _int_rule("_hp"),
+        "base_defense": _int_rule("base_defense"),
+        "base_power": _int_rule("base_power"),
+        "defensive_turns": _int_rule("defensive_turns"),
+        "defense_bonus_turns": _int_rule("defense_bonus_turns"),
+        "temp_defense_bonus": _int_rule("temp_defense_bonus"),
+        "temp_power_bonus": _int_rule("temp_power_bonus"),
+        "power_bonus_turns": _int_rule("power_bonus_turns"),
+    },
+    "Level": {
+        "parent": _ref_rule("parent", "Actor"),
+        "current_level": _int_rule("current_level", 1),
+        "current_xp": _int_rule("current_xp"),
+        "level_up_base": _int_rule("level_up_base"),
+        "level_up_factor": _int_rule("level_up_factor"),
+        "xp_given": _int_rule("xp_given"),
+    },
+    "Inventory": {
+        "parent": _ref_rule("parent", "Actor"),
+        "capacity": _int_rule("capacity"),
+        "items": _list_rule("items", _ref_rule("items", "Item")),
+    },
+    "Equipment": {
+        "parent": _ref_rule("parent", "Actor"),
+        "weapon": _ref_rule("weapon", "Item", none=True),
+        "armor": _ref_rule("armor", "Item", none=True),
+    },
+    "Hunger": {
+        "parent": _ref_rule("parent", "Actor"),
+        "max_hunger": _int_rule("max_hunger"),
+        "current_hunger": _int_rule("current_hunger"),
+    },
+    "Equippable": _EQUIPPABLE_FIELD_RULES,
+    "Dagger": _EQUIPPABLE_FIELD_RULES,
+    "Sword": _EQUIPPABLE_FIELD_RULES,
+    "LeatherArmor": _EQUIPPABLE_FIELD_RULES,
+    "ChainMail": _EQUIPPABLE_FIELD_RULES,
+    "Consumable": _CONSUMABLE_FIELD_RULES,
+    "ConfusionConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "number_of_turns": _int_rule("number_of_turns"),
+    },
+    "FireballDamageConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "damage": _int_rule("damage"),
+        "radius": _int_rule("radius"),
+    },
+    "HealingConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "amount": _int_rule("amount"),
+    },
+    "LightningDamageConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "damage": _int_rule("damage"),
+        "maximum_range": _int_rule("maximum_range"),
+    },
+    "DefensiveScrollConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "defense_bonus": _int_rule("defense_bonus"),
+        "number_of_turns": _int_rule("number_of_turns"),
+    },
+    "InvisibilityScrollConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "number_of_turns": _int_rule("number_of_turns"),
+    },
+    "ImmunityScrollConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "number_of_turns": _int_rule("number_of_turns"),
+    },
+    "FoodConsumable": {
+        **_CONSUMABLE_FIELD_RULES,
+        "hunger_restore": _int_rule("hunger_restore"),
+        "defense_bonus": _int_rule("defense_bonus"),
+        "defense_turns": _int_rule("defense_turns"),
+        "power_bonus": _int_rule("power_bonus"),
+        "power_turns": _int_rule("power_turns"),
+    },
+    "BaseAI": _AI_ENTITY_FIELD_RULES,
+    "HostileEnemy": _HOSTILE_FIELD_RULES,
+    "ConfusedEnemy": {
+        **_AI_ENTITY_FIELD_RULES,
+        "previous_ai": _ref_rule("previous_ai", "BaseAI", none=True),
+        "turns_remaining": _int_rule("turns_remaining"),
+    },
+    "RangedEnemy": {
+        **_HOSTILE_FIELD_RULES,
+        "turns_to_attack": _int_rule("turns_to_attack"),
+    },
+    "MimicAI": {
+        **_AI_ENTITY_FIELD_RULES,
+        "dormant": _bool_rule("dormant"),
+    },
+    "DragonAI": {
+        **_AI_ENTITY_FIELD_RULES,
+        "path": _PATH_RULE,
+    },
 }
 
 _REGISTRY: dict[str, type] | None = None  # Caché perezosa de nombre -> clase exacta.
@@ -423,6 +764,25 @@ def dumps(engine: Engine) -> bytes:
 # --------------------------------------------------------------------------
 
 
+def _bounded_decompress(body: bytes) -> bytes:
+    """Descomprime el cuerpo LZMA con un techo estricto de bytes descomprimidos.
+
+    Un archivo con checksum válido puede ser una bomba LZMA: la descompresión en
+    streaming con `max_length` garantiza que nunca se materialicen más de
+    MAX_DECOMPRESSED_BYTES bytes y que el stream termine dentro del límite.
+    """
+    decompressor = lzma.LZMADecompressor()
+    try:
+        data = decompressor.decompress(body, max_length=MAX_DECOMPRESSED_BYTES + 1)
+    except Exception as exc:  # Cualquier error crudo de lzma es un SaveError decodificable.
+        raise SaveError(f"{_DECODE_ERROR_PREFIX}: {exc}") from exc
+    if not decompressor.eof or len(data) > MAX_DECOMPRESSED_BYTES:
+        raise SaveError(
+            "El archivo de partida está corrupto (el cuerpo descomprimido excede el tamaño máximo permitido)."
+        )
+    return data
+
+
 def loads(data: bytes) -> Engine:
     """Decodifica bytes de una partida y devuelve el motor; lanza SaveError ante cualquier problema."""
 
@@ -458,7 +818,9 @@ def loads(data: bytes) -> Engine:
         )
 
     try:
-        payload = json.loads(lzma.decompress(body).decode("utf-8"))
+        payload = json.loads(_bounded_decompress(body).decode("utf-8"))
+    except SaveError:
+        raise  # Los errores ya convertidos (tamaño, lzma) conservan su mensaje.
     except Exception as exc:
         raise SaveError(f"{_DECODE_ERROR_PREFIX}: {exc}") from exc
 
@@ -522,17 +884,23 @@ def _build_engine(payload) -> Engine:
         _fill_object(obj, cls, schema, value, objects)
 
     _validate_maps(objects, registry)
+    _validate_graph(objects, registry, root)
     return objects[root]
 
 
 def _fill_object(obj, cls: type, schema: tuple[str, ...], value: dict, objects: list) -> None:
     """Segunda pasada: asigna cada atributo decodificando sus referencias por id."""
+    rules = _FIELD_RULES.get(cls.__name__, {})
     optional = _OPTIONAL_FIELDS.get(cls.__name__, ())
     for name in schema:
         raw = value[name]
         if name in optional and raw is None:
             continue  # El atributo opcional no existía: no se asigna.
-        setattr(obj, name, _decode_value(raw, objects))
+        decoded = _decode_value(raw, objects)
+        rule = rules.get(name)
+        if rule is not None:
+            rule(decoded)  # Tipo y rango por campo antes de aceptar el objeto.
+        setattr(obj, name, decoded)
 
     if cls.__name__ == "Engine":
         obj.context = None  # `load()` los inyecta; `loads()` los deja en None.
@@ -634,19 +1002,59 @@ def _decode_array(raw) -> np.ndarray:
 
 
 def _validate_maps(objects: list, registry: dict[str, type]) -> None:
-    """Valida que tiles/visible/explored de cada mapa tengan la shape del mapa."""
+    """Valida el dtype exacto (S3) y la shape (S4) de tiles/visible/explored de cada mapa."""
     game_map_cls = registry["GameMap"]
+    expected_dtypes = {
+        "tiles": (tile_types.tile_dt, "tile_dt"),
+        "visible": (np.dtype(bool), "bool"),
+        "explored": (np.dtype(bool), "bool"),
+    }
     for obj in objects:
         if type(obj) is not game_map_cls:
             continue
         expected = (obj.width, obj.height)
         for name in ("tiles", "visible", "explored"):
             array = getattr(obj, name, None)
-            if not isinstance(array, np.ndarray) or array.shape != expected:
+            if not isinstance(array, np.ndarray):
+                raise SaveError(
+                    f"{_DECODE_ERROR_PREFIX}: el campo {name} del mapa no es un array ({type(array).__name__})."
+                )
+            expected_dtype, expected_dtype_name = expected_dtypes[name]
+            if array.dtype != expected_dtype:
+                raise SaveError(
+                    f"{_DECODE_ERROR_PREFIX}: el array {name} del mapa tiene el dtype {array.dtype!s} "
+                    f"y se esperaba {expected_dtype_name}."
+                )
+            if array.shape != expected:
                 raise SaveError(
                     f"{_DECODE_ERROR_PREFIX}: el array {name} del mapa tiene la shape "
                     f"{getattr(array, 'shape', None)!r} y se esperaba {expected}."
                 )
+
+
+def _validate_graph(objects: list, registry: dict[str, type], root: int) -> None:
+    """Valida los invariantes del grafo (S4) antes de devolver el motor."""
+    game_map_cls = registry["GameMap"]
+    game_world_cls = registry["GameWorld"]
+    actor_cls = registry["Actor"]
+    base_ai_cls = registry["BaseAI"]
+    root_engine = objects[root]
+    for obj in objects:
+        if isinstance(obj, (game_map_cls, game_world_cls)) and getattr(obj, "engine", None) is not root_engine:
+            raise SaveError(
+                f"{_DECODE_ERROR_PREFIX}: el mapa/mundo del juego no apunta al motor raíz de la partida."
+            )
+        if isinstance(obj, actor_cls):
+            ai = getattr(obj, "ai", None)
+            if ai is not None:
+                if not isinstance(ai, base_ai_cls):
+                    raise SaveError(
+                        f"{_DECODE_ERROR_PREFIX}: la IA del actor {obj.name!r} no es una IA válida."
+                    )
+                if ai.entity is not obj:
+                    raise SaveError(
+                        f"{_DECODE_ERROR_PREFIX}: la IA del actor {obj.name!r} pertenece a otro actor."
+                    )
 
 
 # --------------------------------------------------------------------------

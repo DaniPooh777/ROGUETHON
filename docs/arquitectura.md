@@ -158,7 +158,7 @@ FOV → salas visitadas → render**.
 
 ## 4. Hallazgos del análisis
 
-Estado al día (341 tests, ruff limpio):
+Estado al día (359 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
   (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y
