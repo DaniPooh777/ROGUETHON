@@ -1,9 +1,23 @@
-# Arquitectura de ROGUETHON
+---
+title: Arquitectura de ROGUETHON
+owner: TBD
+sources:
+  - main.py
+  - core/**
+  - components/**
+  - entities/**
+  - systems/**
+  - ui/**
+verified: 9ee2409
+status: current
+---
+
+# 🏗️ Arquitectura de ROGUETHON
 
 Mapa de la estructura del proyecto y del flujo de ejecución, con referencias al código
 (`ruta:línea`) verificadas contra el repositorio.
 
-## 1. Estructura y dependencias entre módulos
+## 🗂️ 1. Estructura y dependencias entre módulos
 
 ```mermaid
 flowchart TB
@@ -15,7 +29,7 @@ flowchart TB
     subgraph ui["Interfaz (ui/)"]
         input["input_handlers<br/>Teclas → acciones y pantallas<br/>ui/input_handlers.py:75"]
         debug["debug_menu<br/>Menú F1: pisos, stats, god mode<br/>ui/debug_menu.py:31"]
-        log["message_log<br/>Registro de mensajes<br/>ui/message_log.py:33"]
+        log["message_log<br/>Registro de mensajes<br/>ui/message_log.py:53"]
         widgets["widgets<br/>Marco con título sin draw_frame(title)<br/>ui/widgets.py:12"]
     end
 
@@ -81,7 +95,7 @@ flowchart TB
     entity -->|"Expone components como Inventory"| inv
 ```
 
-## 2. Ciclo de un turno
+## 🔄 2. Ciclo de un turno
 
 ```mermaid
 sequenceDiagram
@@ -116,7 +130,7 @@ sequenceDiagram
 Flujo resumido: **tecla → `Action.perform()` → `on_turn_end()` → turnos enemigos →
 FOV → salas visitadas → render**.
 
-## 3. Tour paso a paso
+## 🧭 3. Tour paso a paso
 
 1. **Arranque y bucle principal** (`main.py:41`) — Carga el tileset, abre el contexto
    `tcod` 80×50 y cicla `on_render` → `context.present` → `process_scheduled_tasks` →
@@ -157,7 +171,7 @@ FOV → salas visitadas → render**.
     rechaza los `.sav` v1/legacy con `SaveError`; `Fighter.die` borra el archivo
     resuelto por `core/paths.py` al morir el jugador.
 
-## 4. Hallazgos del análisis
+## 🔎 4. Hallazgos del análisis
 
 Estado al día (379 tests, ruff limpio):
 
