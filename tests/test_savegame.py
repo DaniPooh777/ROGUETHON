@@ -1095,3 +1095,45 @@ def test_savegame_module_never_mentions_pickle():
 def test_save_version_is_2_and_magic_is_unchanged():
     assert savegame.SAVE_VERSION == 2
     assert savegame.MAGIC == b"RTNSAVE\x00"
+
+# ------------------------------------------ verifier blockers (S1/S2/S4)
+
+
+@pytest.mark.parametrize("bad_name", [123, True, None])
+def test_entity_name_must_be_a_string_raises_the_decode_error(bad_name):
+    """S2: Entity/Actor/Item.name must be a string like every primitive field."""
+
+    def mutate(payload):
+        goblin = next(
+            o for o in payload["objects"] if o["t"] == "Actor" and o["v"]["name"] == "Goblin"
+        )
+        goblin["v"]["name"] = bad_name
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "name" in str(excinfo.value)
+
+
+def test_body_decompressing_to_exactly_the_limit_is_accepted():
+    """S1 boundary: a body decompressing to exactly MAX_DECOMPRESSED_BYTES loads."""
+    engine = make_full_engine()
+    raw = json.dumps(
+        payload_of(savegame.dumps(engine)), separators=(",", ":"), ensure_ascii=False
+    ).encode()
+    padded = raw + b" " * (savegame.MAX_DECOMPRESSED_BYTES - len(raw))
+    loaded = savegame.loads(envelope(savegame.SAVE_VERSION, lzma.compress(padded)))
+    assert loaded.player.name == engine.player.name
+
+
+def test_game_map_engine_backref_to_non_root_engine_raises_the_decode_error():
+    """S4: GameMap.engine must point to the root Engine instance, not a copy."""
+
+    def mutate(payload):
+        payload["objects"].append(dict(payload["objects"][payload["root"]]))
+        new_id = len(payload["objects"]) - 1
+        game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
+        game_map["v"]["engine"] = {"$ref": new_id}
+
+    with pytest.raises(savegame.SaveError):
+        savegame.loads(tampered_payload(mutate))

@@ -25,3 +25,4 @@ Hardening del decoder de `core/savegame.py` para cerrar los 5 advisories no bloq
 ## Log
 
 - **L1** — Pedido del usuario (verbatim): «Empecemos con el primero» — sobre el bloque «1. Endurecer el savegame v2 (advisories de la review nativa)».
+- **L2** — Verificación independiente: S1/S3/S4/S5 PASS; S2 FAIL porque `Entity.name` no tenía regla (aceptaba int/bool/None). Corregido con regla `name` string y 3 tests de regresión (name inválido, límite exacto de descompresión aceptado, backref de `GameMap.engine` a un motor no raíz). Advisories no bloqueantes: dimensiones de `GameWorld` no cross-checkeadas con `GameMap`, ownership de `ConfusedEnemy.previous_ai`.

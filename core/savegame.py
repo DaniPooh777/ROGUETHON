@@ -380,6 +380,7 @@ def _stats_rule(field: str):
 
 
 _ENTITY_FIELD_RULES = {
+    "name": _str_rule("name"),
     "parent": _ref_rule("parent", "GameMap", "Inventory"),
     "x": _int_rule("x"),
     "y": _int_rule("y"),
