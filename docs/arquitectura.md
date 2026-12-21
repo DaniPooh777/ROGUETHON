@@ -158,7 +158,7 @@ FOV → salas visitadas → render**.
 
 ## 4. Hallazgos del análisis
 
-Estado al día (321 tests, ruff limpio):
+Estado al día (328 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
   (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y
@@ -172,5 +172,6 @@ Estado al día (321 tests, ruff limpio):
   que usan `HostileEnemy` (`:170`), `RangedEnemy` (`:277`), `MimicAI` y `DragonAI`; las
   salas comparten `BaseRoom` (`systems/procgen.py:206`) y `_add_rect_tiles` (`:199`).
 - Cobertura: `MainMenu`, `get_player_name`, `fade_to_black` y la rama `N` de
-  `GameOverEventHandler` quedaron cubiertos en `tests/test_setup_game.py`; los warnings
-  de `EventDispatch` de tcod 21 siguen pendientes.
+  `GameOverEventHandler` quedaron cubiertos en `tests/test_setup_game.py`; sin herencia de
+  `EventDispatch` (despacho propio `dispatch_event`) y la imagen del menú vía
+  `tcod.image.Image.from_file`, sin warnings de deprecación de tcod 21.

@@ -6,6 +6,10 @@ The N path of GameOverEventHandler (which calls new_game(context, console)) is
 covered in tests/test_setup_game.py by monkeypatching new_game.
 """
 
+import os
+import subprocess
+import sys
+
 import pytest
 import tcod
 import tcod.event
@@ -664,3 +668,86 @@ def test_popup_render_on_headless_console():
     popup = ih.PopupMessage(ih.MainGameEventHandler(engine), "mensaje")
 
     popup.on_render(make_console())  # must not raise
+
+
+# ------------------------------------------ tcod 21 deprecation hygiene
+
+
+def test_import_ui_input_handlers_raises_no_deprecation_warning():
+    """Importing ui.input_handlers must not emit any DeprecationWarning.
+
+    Guards the removal of the deprecated tcod.event.EventDispatch inheritance.
+    """
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    result = subprocess.run(
+        [sys.executable, "-W", "error::DeprecationWarning", "-c", "import ui.input_handlers"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+class RecordingHandler(ih.BaseEventHandler):
+    """Stub that records which ev_* method each dispatched event reached."""
+
+    def __init__(self):
+        self.calls = []
+
+    def on_render(self, console):
+        pass
+
+    def ev_quit(self, event):
+        self.calls.append(("ev_quit", event))
+
+    def ev_keydown(self, event):
+        self.calls.append(("ev_keydown", event))
+
+    def ev_mousemotion(self, event):
+        self.calls.append(("ev_mousemotion", event))
+
+    def ev_mousebuttondown(self, event):
+        self.calls.append(("ev_mousebuttondown", event))
+
+
+def test_handle_events_routes_quit_to_ev_quit():
+    handler = RecordingHandler()
+    event = tcod.event.Quit()
+
+    assert handler.handle_events(event) is handler
+    assert handler.calls == [("ev_quit", event)]
+
+
+def test_handle_events_routes_keydown_to_ev_keydown():
+    handler = RecordingHandler()
+    event = key(KeySym.X)
+
+    assert handler.handle_events(event) is handler
+    assert handler.calls == [("ev_keydown", event)]
+
+
+def test_handle_events_routes_mousemotion_to_ev_mousemotion():
+    handler = RecordingHandler()
+    event = tcod.event.MouseMotion(position=tcod.event.Point(1, 1))
+
+    assert handler.handle_events(event) is handler
+    assert handler.calls == [("ev_mousemotion", event)]
+
+
+def test_handle_events_routes_mousebuttondown_to_ev_mousebuttondown():
+    handler = RecordingHandler()
+    event = tcod.event.MouseButtonDown(button=1, tile=tcod.event.Point(1, 1))
+
+    assert handler.handle_events(event) is handler
+    assert handler.calls == [("ev_mousebuttondown", event)]
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_handle_events_ignores_unhandled_event_types_without_runtime_warning():
+    handler = RecordingHandler()
+    keyup = tcod.event.KeyUp(scancode=Scancode.A, sym=KeySym.A, mod=0)
+    textinput = tcod.event.TextInput(text="a")
+
+    assert handler.handle_events(keyup) is handler
+    assert handler.handle_events(textinput) is handler
+    assert handler.calls == []

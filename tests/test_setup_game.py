@@ -413,3 +413,25 @@ def test_game_over_n_starts_new_game_keeping_player_name(monkeypatch):
     assert new_engine.message_log.messages[-1].plain_text == (
         "Bienvenido, Viejo, a una nueva mazmorra."
     )
+
+
+# ------------------------------------------ tcod 21 deprecation hygiene
+
+
+def test_import_core_setup_game_raises_no_deprecation_warning():
+    """Importing core.setup_game must not emit any DeprecationWarning.
+
+    Guards the removal of the deprecated tcod.image.load call at import time.
+    """
+    import os
+    import subprocess
+    import sys
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    result = subprocess.run(
+        [sys.executable, "-W", "error::DeprecationWarning", "-c", "import core.setup_game"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr

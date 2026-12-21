@@ -40,9 +40,9 @@ base_path = (
     else os.path.dirname(os.path.dirname(__file__))
 )
 
-background_image = tcod.image.load(os.path.join(base_path, "assets/images/menu_background.png"))[
-    :, :, :3
-]
+background_image = tcod.image.Image.from_file(
+    os.path.join(base_path, "assets/images/menu_background.png")
+)
 
 
 # Función para iniciar una nueva partida.

@@ -71,11 +71,11 @@ Si se retorna una acción y es válida, se cambia al manejador de eventos princi
 """
 
 
-# Clase base para los manejadores de eventos del juego. Hereda de EventDispatch para despachar eventos.
-class BaseEventHandler(tcod.event.EventDispatch[ActionOrHandler]):
+# Clase base para los manejadores de eventos del juego; despacha los eventos a los métodos `ev_*`.
+class BaseEventHandler:
     def handle_events(self, event: tcod.event.Event) -> BaseEventHandler:
         """Gestiona un evento y retorna el siguiente manejador de eventos activo."""
-        state = self.dispatch(event)
+        state = dispatch_event(self, event)
         if isinstance(state, BaseEventHandler):
             return state
         assert not isinstance(state, Action), (
@@ -146,7 +146,7 @@ class EventHandler(BaseEventHandler):
 
     def handle_events(self, event: tcod.event.Event) -> BaseEventHandler:
         """Gestiona eventos para los manejadores de entrada con el motor del juego."""
-        action_or_state = self.dispatch(event)  # Llama al despachador de eventos
+        action_or_state = dispatch_event(self, event)  # Llama al despachador de eventos
         if isinstance(action_or_state, BaseEventHandler):
             return action_or_state  # Si es otro manejador, lo retorna como el nuevo manejador.
         if self.handle_action(action_or_state):  # Si se gestionó una acción válida
@@ -996,3 +996,15 @@ class HistoryViewer(EventHandler):
         else:  # Cualquier otra tecla regresa al manejador principal.
             return MainGameEventHandler(self.engine)
         return None
+
+
+def dispatch_event(handler: BaseEventHandler, event: tcod.event.Event) -> ActionOrHandler | None:
+    """Despacha un evento al método `ev_*` cuyo nombre corresponde a la clase del evento.
+
+    Reemplaza a tcod.event.EventDispatch: los eventos sin método `ev_*` propio se ignoran
+    retornando None, sin avisos en tiempo de ejecución.
+    """
+    method = getattr(handler, f"ev_{type(event).__name__.lower()}", None)
+    if method is None:
+        return None
+    return method(event)
