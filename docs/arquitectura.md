@@ -120,8 +120,9 @@ FOV → salas visitadas → render**.
 
 1. **Arranque y bucle principal** (`main.py:41`) — Carga el tileset, abre el contexto
    `tcod` 80×50 y cicla `on_render` → `context.present` → `process_scheduled_tasks` →
-   espera de eventos. Intercepta `ESC` (guarda y vuelve al menú) y `Quit` (guarda si el
-   jugador vive).
+   espera de eventos y delega cada evento en el handler. `Quit` guarda si el jugador
+   vive; `ESC` lo resuelve cada handler (en partida guarda y vuelve al menú; en menús
+   modales cierra la ventana; en el menú principal sale sin guardar).
 2. **Menú y partida** (`core/setup_game.py:228`) — `MainMenu`: `N` nueva partida,
    `C` continuar (`load_game`), `L` leyenda, `K` controles, `Q`/`ESC` salir.
    `new_game` (línea 49) arma `Engine` + `GameWorld` 80×43 con salas de 6–10, genera
@@ -158,7 +159,7 @@ FOV → salas visitadas → render**.
 
 ## 4. Hallazgos del análisis
 
-Estado al día (364 tests, ruff limpio):
+Estado al día (379 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
   (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y

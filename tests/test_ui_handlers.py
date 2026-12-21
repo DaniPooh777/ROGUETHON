@@ -36,7 +36,13 @@ from systems.actions import (
 )
 from ui import colors as color
 from ui import input_handlers as ih
-from ui.debug_menu import DebugMenuHandler
+from ui.debug_menu import (
+    DebugAddItemHandler,
+    DebugEditStatsHandler,
+    DebugGoToFloorHandler,
+    DebugMenuHandler,
+    DebugSpawnEnemyHandler,
+)
 from ui.equipment_types import EquipmentType
 
 pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
@@ -327,13 +333,100 @@ def test_unmapped_key_returns_none():
     assert handler.ev_keydown(key(KeySym.Z)) is None
 
 
-def test_escape_returns_main_menu():
+def test_escape_returns_main_menu(monkeypatch):
+    """MainGame ESC saves the game (same as the old main-loop intercept) and
+    returns to the main menu."""
     from core.setup_game import MainMenu
 
     engine = make_engine()
     handler = ih.MainGameEventHandler(engine)
+    save_calls = []
+    monkeypatch.setattr(ih.paths, "save_game_path", lambda: "fake_save_path")
+    monkeypatch.setattr(engine, "save_as", lambda path: save_calls.append(path))
 
-    assert isinstance(handler.ev_keydown(key(KeySym.ESCAPE)), MainMenu)
+    returned = handler.handle_events(key(KeySym.ESCAPE))
+
+    assert isinstance(returned, MainMenu)
+    assert save_calls == ["fake_save_path"]
+
+
+@pytest.mark.parametrize(
+    "make_handler",
+    [
+        pytest.param(
+            lambda engine: ih.InventoryActivateHandler(engine),
+            id="inventory_activate",
+        ),
+        pytest.param(
+            lambda engine: ih.InventoryDropHandler(engine),
+            id="inventory_drop",
+        ),
+        pytest.param(
+            lambda engine: ih.CharacterScreenEventHandler(engine),
+            id="character_screen",
+        ),
+        pytest.param(
+            lambda engine: ih.LevelUpEventHandler(engine),
+            id="level_up",
+        ),
+        pytest.param(
+            lambda engine: ih.LookHandler(engine),
+            id="look",
+        ),
+        pytest.param(
+            lambda engine: ih.SingleRangedAttackHandler(engine, lambda xy: None),
+            id="single_ranged",
+        ),
+        pytest.param(
+            lambda engine: ih.AreaRangedAttackHandler(
+                engine, radius=3, callback=lambda xy: None
+            ),
+            id="area_ranged",
+        ),
+        pytest.param(
+            lambda engine: ih.StairsConfirmationHandler(engine),
+            id="stairs_confirmation",
+        ),
+        pytest.param(
+            lambda engine: ih.HistoryViewer(engine),
+            id="history_viewer",
+        ),
+        pytest.param(
+            lambda engine: DebugMenuHandler(engine),
+            id="debug_menu",
+        ),
+        pytest.param(
+            lambda engine: DebugGoToFloorHandler(engine),
+            id="debug_goto_floor",
+        ),
+        pytest.param(
+            lambda engine: DebugEditStatsHandler(engine),
+            id="debug_edit_stats",
+        ),
+        pytest.param(
+            lambda engine: DebugAddItemHandler(engine),
+            id="debug_add_item",
+        ),
+        pytest.param(
+            lambda engine: DebugSpawnEnemyHandler(engine),
+            id="debug_spawn_enemy",
+        ),
+    ],
+)
+def test_escape_on_in_game_modal_returns_main_game_handler_without_saving(
+    make_handler, monkeypatch
+):
+    """ESC closes any in-game window/modal and returns to gameplay, saving nothing."""
+    engine = make_engine()
+    save_calls = []
+    monkeypatch.setattr(ih.paths, "save_game_path", lambda: "fake_save_path")
+    monkeypatch.setattr(engine, "save_as", lambda path: save_calls.append(path))
+    handler = make_handler(engine)
+
+    returned = handler.handle_events(key(KeySym.ESCAPE))
+
+    assert isinstance(returned, ih.MainGameEventHandler)
+    assert save_calls == []
 
 
 def test_f1_returns_debug_menu_handler():
@@ -626,6 +719,21 @@ def test_game_over_b_returns_main_menu():
     handler = ih.GameOverEventHandler(engine)
 
     assert isinstance(handler.ev_keydown(key(KeySym.B)), MainMenu)
+
+
+def test_game_over_escape_returns_main_menu_without_saving(monkeypatch):
+    from core.setup_game import MainMenu
+
+    engine = make_engine()
+    save_calls = []
+    monkeypatch.setattr(ih.paths, "save_game_path", lambda: "fake_save_path")
+    monkeypatch.setattr(engine, "save_as", lambda path: save_calls.append(path))
+    handler = ih.GameOverEventHandler(engine)
+
+    result = handler.ev_keydown(key(KeySym.ESCAPE))
+
+    assert isinstance(result, MainMenu)
+    assert save_calls == []
 
 
 def test_game_over_q_raises_quit_without_saving():

@@ -83,19 +83,6 @@ def main() -> None:
                                 raise SystemExit()
 
                             # Pasar TODOS los eventos al handler (incluye MouseMotion)
-                            if (
-                                isinstance(event, tcod.event.KeyDown)
-                                and event.sym == tcod.event.KeySym.ESCAPE
-                                and isinstance(handler, input_handlers.EventHandler)
-                                and not isinstance(
-                                    handler, input_handlers.StairsConfirmationHandler
-                                )
-                            ):
-                                from core.setup_game import MainMenu
-
-                                save_game(handler, paths.save_game_path())
-                                handler = MainMenu(context, root_console)
-                                break
                             handler = handler.handle_events(event)
 
                     except Exception:

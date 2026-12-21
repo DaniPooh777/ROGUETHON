@@ -36,6 +36,8 @@ class DebugMenuHandler(AskUserEventHandler):
     def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return MainGameEventHandler(self.engine)  # Cerrar con F1
+        if event.sym == tcod.event.KeySym.ESCAPE:
+            return MainGameEventHandler(self.engine)  # Cerrar con ESC
 
         num = _get_number_key(event)
         if num == 1:
@@ -119,6 +121,8 @@ class DebugGoToFloorHandler(AskUserEventHandler):
     def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
+        if event.sym == tcod.event.KeySym.ESCAPE:
+            return MainGameEventHandler(self.engine)  # Cerrar con ESC
 
         floor = _get_number_key(event)
         if floor is not None:
@@ -165,6 +169,8 @@ class DebugEditStatsHandler(AskUserEventHandler):
     def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
+        if event.sym == tcod.event.KeySym.ESCAPE:
+            return MainGameEventHandler(self.engine)  # Cerrar con ESC
 
         fighter = self.engine.player.fighter
 
@@ -245,6 +251,8 @@ class DebugAddItemHandler(AskUserEventHandler):
     def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
+        if event.sym == tcod.event.KeySym.ESCAPE:
+            return MainGameEventHandler(self.engine)  # Cerrar con ESC
 
         num = _get_number_key(event)
         if num is not None and 1 <= num <= len(self.items):
@@ -305,6 +313,8 @@ class DebugSpawnEnemyHandler(AskUserEventHandler):
     def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         if event.sym == tcod.event.KeySym.F1:
             return DebugMenuHandler(self.engine)
+        if event.sym == tcod.event.KeySym.ESCAPE:
+            return MainGameEventHandler(self.engine)  # Cerrar con ESC
 
         num = _get_number_key(event)
         if num is not None and 1 <= num <= len(self.enemies):

@@ -385,6 +385,11 @@ class LevelUpEventHandler(AskUserEventHandler):
     def ev_keydown(self, event: tcod.event.KeyDown) -> ActionOrHandler | None:
         player = self.engine.player  # Obtiene al jugador.
         key = event.sym  # Obtiene la tecla presionada.
+
+        # Si se presiona ESC, cerrar el menú y volver al juego.
+        if key == tcod.event.KeySym.ESCAPE:
+            return MainGameEventHandler(self.engine)
+
         index = key - tcod.event.KeySym.A  # Calcula el índice (a, b, c).
 
         if 0 <= index <= 2:  # Verifica si la tecla es válida (a, b o c).
@@ -826,10 +831,11 @@ class MainGameEventHandler(EventHandler):
         elif key in WAIT_KEYS:
             action = WaitAction(player)
 
-        # Si se presiona la tecla Escape, regresa al menú principal.
+        # Si se presiona la tecla Escape, guarda la partida y regresa al menú principal.
         elif key == tcod.event.KeySym.ESCAPE:
             from core.setup_game import MainMenu
 
+            self.engine.save_as(paths.save_game_path())
             return MainMenu(self.engine.context, self.engine.console)
 
         # Modo debugger — F1 abre el menú de debug
@@ -914,7 +920,10 @@ class GameOverEventHandler(EventHandler):
                 color.welcome_text,
             )
             return MainGameEventHandler(engine)
-        elif event.sym == tcod.event.KeySym.B:  # Volver al menú principal
+        elif event.sym in (
+            tcod.event.KeySym.B,
+            tcod.event.KeySym.ESCAPE,
+        ):  # Volver al menú principal (B o ESC, sin guardar)
             from core.setup_game import MainMenu
 
             return MainMenu(
