@@ -208,3 +208,79 @@ def test_render_through_a_real_engine_message_log_on_headless_console():
 
     # "Mundo" is the newest single-line message: bottom row of the region.
     assert tuple(console.fg[21, 49]) == color.invalid
+
+
+# ------------------------------------ wrap caching (characterization + RED)
+
+
+def _reference_render(messages, width=80, height=50):
+    """Reference renderer built from the public wrap() staticmethod, no cache."""
+    console = tcod.console.Console(80, 50, order="F")
+    y_offset = height - 1
+    for message in reversed(messages):
+        for line in reversed(list(MessageLog.wrap(message.full_text, width))):
+            console.print(x=0, y=y_offset, string=line, fg=message.fg)
+            y_offset -= 1
+            if y_offset < 0:
+                return console
+    return console
+
+
+def _assert_same_console_output(console, reference):
+    import numpy as np
+
+    assert np.array_equal(console.ch, reference.ch)
+    assert np.array_equal(console.fg, reference.fg)
+    assert np.array_equal(console.bg, reference.bg)
+
+
+def test_render_messages_output_equals_reference_wrap_rendering():
+    """Cached rendering must be pixel-identical to a wrap()-based reference render."""
+
+    texts = [
+        "linea uno\nlinea dos",  # multiple lines
+        "\n",  # empty/blank line
+        "",  # empty message
+        "una palabra extraordinariamente larga sin espacios en absoluto",  # long word
+        "texto\tcon\ttabulaciones\tbastante\tlargo\tpara\tenvolver",  # tabs
+    ]
+    messages = [Message(t, (10, 20, 30)) for t in texts]
+    messages[-1].count = 3  # stacked: full_text gains " (x3)"
+
+    console = tcod.console.Console(80, 50, order="F")
+    MessageLog.render_messages(console, 0, 0, 80, 50, messages)
+
+    reference = _reference_render(messages)
+    _assert_same_console_output(console, reference)
+
+
+def test_render_messages_second_render_makes_zero_textwrap_calls(monkeypatch):
+    """The wrap cache must make the second identical render textwrap-free (RED before optimization)."""
+    import ui.message_log as ml
+
+    calls = {"n": 0}
+    real_wrap = ml.textwrap.wrap
+
+    def counting_wrap(text, width=None, *args, **kwargs):
+        calls["n"] += 1
+        return real_wrap(text, width, *args, **kwargs)
+
+    monkeypatch.setattr(ml.textwrap, "wrap", counting_wrap)
+
+    import numpy as np
+
+    log = MessageLog()
+    log.add_message("Mensaje de prueba bastante largo para envolver en dos lineas", (10, 20, 30))
+    log.add_message("Otro mensaje", (1, 2, 3))
+
+    console1 = make_console(20, 6)
+    log.render(console1, x=0, y=0, width=20, height=6)
+    first_calls = calls["n"]
+    assert first_calls > 0  # sanity: first render does go through textwrap
+
+    console2 = make_console(20, 6)
+    log.render(console2, x=0, y=0, width=20, height=6)
+    assert calls["n"] == first_calls  # zero additional textwrap calls on re-render
+    assert np.array_equal(console1.ch, console2.ch)
+    assert np.array_equal(console1.fg, console2.fg)
+    assert np.array_equal(console1.bg, console2.bg)

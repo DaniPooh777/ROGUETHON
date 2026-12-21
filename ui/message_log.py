@@ -4,6 +4,7 @@ Proporciona clases para manejar mensajes individuales y un log completo de mensa
 Los mensajes pueden apilarse si son repetitivos y se renderizan en una región específica de la consola.
 """
 
+import functools  # Se utiliza para la caché LRU del ajuste de líneas.
 import textwrap  # Se importa para poder ajustar el texto a un ancho determinado.
 from collections.abc import Iterable, Reversible  # Importaciones necesarias para anotaciones de tipo.
 
@@ -12,6 +13,25 @@ import tcod  # Importa la biblioteca tcod, que se utiliza para la consola y grá
 from ui import (
     colors as color,
 )  # Importa un módulo de colores que se utilizará en la visualización de los mensajes.
+
+
+@functools.lru_cache(maxsize=512)
+def _wrap_lines(text: str, width: int) -> tuple[str, ...]:
+    """Devuelve las líneas de `text` ajustadas a `width`, almacenadas en una tupla en caché.
+
+    Produce exactamente las mismas líneas que `MessageLog.wrap`, pero memoriza el
+    resultado para evitar reajustar el mismo texto en cada fotograma.
+    """
+    lines: list[str] = []
+    for line in text.splitlines():  # Maneja las nuevas líneas dentro del mensaje.
+        lines.extend(
+            textwrap.wrap(
+                line,
+                width,
+                expand_tabs=True,
+            )
+        )
+    return tuple(lines)  # Se devuelve una tupla inmutable para que sea cacheable.
 
 
 # Clase que representa un mensaje individual en el log.
@@ -95,12 +115,9 @@ class MessageLog:
 
         El ajuste de texto se realiza en líneas según el valor de `width`.
         """
-        for line in string.splitlines():  # Maneja las nuevas líneas dentro del mensaje.
-            yield from textwrap.wrap(
-                line,
-                width,
-                expand_tabs=True,
-            )
+        yield from _wrap_lines(
+            string, width
+        )  # Delega en la versión memorizada para reutilizar el resultado entre fotogramas.
 
     @classmethod
     def render_messages(
@@ -122,8 +139,8 @@ class MessageLog:
 
         # Recorre los mensajes de atrás hacia adelante.
         for message in reversed(messages):
-            # Ajusta el texto del mensaje y lo divide en líneas.
-            for line in reversed(list(cls.wrap(message.full_text, width))):
+            # Ajusta el texto del mensaje y lo divide en líneas (con caché).
+            for line in reversed(_wrap_lines(message.full_text, width)):
                 # Dibuja cada línea en la consola.
                 console.print(x=x, y=y + y_offset, string=line, fg=message.fg)
                 y_offset -= 1  # Baja la posición para el siguiente mensaje.
