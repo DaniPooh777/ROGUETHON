@@ -1137,3 +1137,269 @@ def test_game_map_engine_backref_to_non_root_engine_raises_the_decode_error():
 
     with pytest.raises(savegame.SaveError):
         savegame.loads(tampered_payload(mutate))
+
+
+# --------------------------------------------------------------------------
+# Advisories v2 (S1-S6): streams concatenados, memlimit, enteros enormes,
+# coordenadas acotadas, dimensiones cruzadas y previous_ai propio
+# --------------------------------------------------------------------------
+
+
+def _raw_json_of_engine(engine=None):
+    """JSON compacto (bytes) de una partida real: base de los cuerpos compuestos."""
+    if engine is None:
+        engine = make_full_engine()
+    return json.dumps(
+        payload_of(savegame.dumps(engine)), separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+
+
+def test_concatenated_lzma_streams_load_like_the_baseline():
+    """S1: un payload partido en dos streams LZMA concatenados se carga entero."""
+    raw = _raw_json_of_engine()
+    half = len(raw) // 2
+    body = lzma.compress(raw[:half]) + lzma.compress(raw[half:])
+
+    loaded = savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert isinstance(loaded, Engine)
+    assert loaded.player.name == "Player"
+    assert loaded.game_map.rooms == [(2, 2, 8, 8), (10, 10, 14, 14)]
+
+
+def test_trailing_bytes_after_a_valid_stream_are_ignored_like_the_baseline():
+    """S1: basura final tras un stream valido se ignora (semantica de lzma.decompress)."""
+    raw = _raw_json_of_engine()
+    body = lzma.compress(raw) + b"basura que no forma un stream lzma"
+
+    loaded = savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert isinstance(loaded, Engine)
+
+
+def test_first_invalid_stream_raises_the_decode_prefix():
+    """S1: un primer stream invalido produce SaveError con el prefijo de decode."""
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, b"garbage-not-a-stream"))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+
+
+def test_second_stream_overflowing_the_total_limit_raises_the_exact_size_message():
+    """S1: el techo de MAX_DECOMPRESSED_BYTES cubre la suma de todos los streams."""
+    half = savegame.MAX_DECOMPRESSED_BYTES // 2 + 1
+    body = lzma.compress(b"\x00" * half) + lzma.compress(b"\x00" * half)
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert str(excinfo.value) == _EXACT_SIZE_MESSAGE
+
+
+def test_concatenated_streams_decompressing_to_exactly_the_limit_pass_decompression():
+    """S1: la suma de streams que descomprime exactamente al limite no falla por tamaño."""
+    half = savegame.MAX_DECOMPRESSED_BYTES // 2
+    body = lzma.compress(b"\x00" * half) + lzma.compress(b"\x00" * half)
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert str(excinfo.value).startswith("No se ha podido decodificar la partida guardada: ")
+    assert "tamaño máximo" not in str(excinfo.value)
+
+
+def test_max_lzma_memlimit_is_64_mib():
+    """S2: el limite de memoria de cada LZMADecompressor es 64 MiB."""
+    assert savegame.MAX_LZMA_MEMLIMIT == 64 * 1024 * 1024
+
+
+def test_lzma_memory_limit_rejection_raises_saveerror(monkeypatch):
+    """S2: un memlimit insuficiente produce SaveError, nunca la excepcion cruda de lzma."""
+    monkeypatch.setattr(savegame, "MAX_LZMA_MEMLIMIT", 1024)
+    engine = make_full_engine()
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(savegame.dumps(engine))
+
+    message = str(excinfo.value)
+    assert message.startswith("No se ha podido decodificar la partida guardada: ")
+    assert "Memory usage limit exceeded" in message
+
+
+def test_huge_integer_fear_threshold_raises_the_field_error():
+    """S3: un entero enorme produce el error de campo, nunca OverflowError crudo."""
+
+    def mutate(payload):
+        hostile = next(o for o in payload["objects"] if o["t"] == "HostileEnemy")
+        hostile["v"]["fear_threshold"] = 10 ** 400
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    message = str(excinfo.value)
+    assert message.startswith("No se ha podido decodificar la partida guardada: ")
+    assert "fear_threshold" in message
+    assert "OverflowError" not in message
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("mouse_location", {"$tuple": [savegame.MAX_MAP_DIMENSION + 1, 0]}),
+        ("downstairs_location", {"$tuple": [0, savegame.MAX_MAP_DIMENSION + 1]}),
+        (
+            "rooms",
+            [
+                {"$tuple": [2, 2, 8, 8]},
+                {"$tuple": [10, 10, 14, savegame.MAX_MAP_DIMENSION + 1]},
+            ],
+        ),
+    ],
+)
+def test_coordinate_fields_above_the_map_dimension_raise_the_field_error(field, value):
+    """S4: los componentes de las tuplas de coordenadas no pasan de MAX_MAP_DIMENSION."""
+
+    def mutate(payload):
+        if field == "mouse_location":
+            payload["objects"][payload["root"]]["v"][field] = value
+        else:
+            game_map = next(o for o in payload["objects"] if o["t"] == "GameMap")
+            game_map["v"][field] = value
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    message = str(excinfo.value)
+    assert message.startswith("No se ha podido decodificar la partida guardada: ")
+    assert field in message
+
+
+def test_coordinates_at_the_map_dimension_limit_are_accepted():
+    """S4: el limite MAX_MAP_DIMENSION es inclusivo."""
+    engine = make_full_engine()
+    limit = savegame.MAX_MAP_DIMENSION
+    engine.mouse_location = (limit, limit)
+    engine.game_map.downstairs_location = (limit, limit)
+    engine.game_map.rooms = [(limit, limit, 0, 0)]
+
+    loaded = savegame.loads(savegame.dumps(engine))
+
+    assert loaded.mouse_location == (limit, limit)
+    assert loaded.game_map.downstairs_location == (limit, limit)
+    assert loaded.game_map.rooms == [(limit, limit, 0, 0)]
+
+
+@pytest.mark.parametrize("field", ["map_width", "map_height"])
+def test_game_world_dimensions_must_match_the_game_map(field):
+    """S5: GameWorld.map_width/map_height deben coincidir con GameMap.width/height."""
+
+    def mutate(payload):
+        game_world = next(o for o in payload["objects"] if o["t"] == "GameWorld")
+        game_world["v"][field] = 30
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    message = str(excinfo.value)
+    assert message.startswith("No se ha podido decodificar la partida guardada: ")
+    assert "no coinciden" in message
+
+
+def test_confused_enemy_previous_ai_of_another_actor_raises_saveerror():
+    """S6: previous_ai debe pertenecer al mismo actor que la IA confundida."""
+
+    def mutate(payload):
+        confused = next(o for o in payload["objects"] if o["t"] == "ConfusedEnemy")
+        ranged_ai = next(i for i, o in enumerate(payload["objects"]) if o["t"] == "RangedEnemy")
+        confused["v"]["previous_ai"] = {"$ref": ranged_ai}
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(tampered_payload(mutate))
+
+    message = str(excinfo.value)
+    assert message.startswith("No se ha podido decodificar la partida guardada: ")
+    assert "otro actor" in message
+
+
+def test_confused_enemy_with_none_previous_ai_is_accepted():
+    """S6: un ConfusedEnemy con previous_ai None sigue cargando."""
+    engine = make_full_engine()
+    berserker = next(
+        actor for actor in engine.game_map.entities if getattr(actor, "name", None) == "Berserker"
+    )
+    berserker.ai.previous_ai = None
+
+    loaded = savegame.loads(savegame.dumps(engine))
+
+    loaded_berserker = next(
+        actor for actor in loaded.game_map.entities if getattr(actor, "name", None) == "Berserker"
+    )
+    assert loaded_berserker.ai.previous_ai is None
+
+
+def test_incomplete_stream_prefix_after_a_valid_stream_is_ignored():
+    """R3-001: un prefijo incompleto de cabecera XZ tras un stream válido se ignora."""
+    body = lzma.compress(_raw_json_of_engine()) + b"\xfd7zXZ"
+
+    loaded = savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert isinstance(loaded, Engine)
+    assert loaded.player.name == "Player"
+
+
+def test_too_many_concatenated_streams_raise_saveerror():
+    """R4-001: la cantidad de streams concatenados está acotada."""
+    body = lzma.compress(_raw_json_of_engine()) + lzma.compress(b"") * savegame.MAX_LZMA_STREAMS
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert "demasiados streams LZMA" in str(excinfo.value)
+
+
+def test_a_few_empty_concatenated_streams_are_accepted():
+    """R4-001: unos pocos streams vacíos concatenados siguen cargando como el baseline."""
+    body = lzma.compress(_raw_json_of_engine()) + lzma.compress(b"") * 3
+
+    loaded = savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert isinstance(loaded, Engine)
+
+
+def test_second_stream_rejected_by_memlimit_raises_saveerror():
+    """S2/S1: un stream posterior rechazado por memlimit da SaveError, no se ignora."""
+    small = lzma.compress(
+        b"trailing",
+        format=lzma.FORMAT_ALONE,
+        filters=[{"id": lzma.FILTER_LZMA1, "dict_size": 1 << 16}],
+    )
+    huge = bytearray(small)
+    huge[1:5] = struct.pack("<I", 256 * 1024 * 1024)
+    body = lzma.compress(_raw_json_of_engine()) + bytes(huge)
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert "Memory usage limit exceeded" in str(excinfo.value)
+
+def test_truncated_second_stream_raises_the_exact_size_message():
+    """S1: un stream posterior truncado a mitad debe dar el SaveError exacto, no ignorarse."""
+    raw = _raw_json_of_engine()
+    second = lzma.compress(b"EXTRA" * 100)
+    body = lzma.compress(raw) + second[: len(second) - 4]
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert str(excinfo.value) == _EXACT_SIZE_MESSAGE
+
+def test_truncated_lzma_alone_second_stream_raises_the_exact_size_message():
+    """S1: un stream LZMA1 (FORMAT_ALONE) posterior truncado da el SaveError exacto."""
+    raw = _raw_json_of_engine()
+    second = lzma.compress(b"EXTRA" * 100, format=lzma.FORMAT_ALONE)
+    body = lzma.compress(raw) + second[:-4]
+
+    with pytest.raises(savegame.SaveError) as excinfo:
+        savegame.loads(envelope(savegame.SAVE_VERSION, body))
+
+    assert str(excinfo.value) == _EXACT_SIZE_MESSAGE

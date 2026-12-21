@@ -173,7 +173,7 @@ FOV → salas visitadas → render**.
 
 ## 🔎 4. Hallazgos del análisis
 
-Estado al día (379 tests, ruff limpio):
+Estado al día (401 tests, ruff limpio):
 
 - `Engine.increment_turn()` (`core/engine.py:81`) lo llaman los dos `handle_action`
   (`ui/input_handlers.py:162` y `:790`), así que `turn_count` avanza y
@@ -182,7 +182,10 @@ Estado al día (379 tests, ruff limpio):
   a `GameOverEventHandler`.
 - El guardado vive en `core/savegame.py` y la ruta en `core/paths.py`. El formato v2
   usa JSON + LZMA con tabla de objetos (identidad y ciclos preservados) y no usa
-  `pickle`; las partidas v1/legacy se rechazan con `SaveError`.
+  `pickle`; las partidas v1/legacy se rechazan con `SaveError`. El decoder valida
+  cabecera/versión/checksum, descomprime LZMA multi-stream acotado (16 MiB, memlimit
+  64 MiB), exige tipos/rangos por campo, dtypes exactos de arrays e invariantes de
+  grafo (backrefs, dimensiones mundo/mapa y ownership de IAs).
 - Deduplicación hecha: `BaseAI` concentra los helpers compartidos (`components/ai.py:41`)
   que usan `HostileEnemy` (`:170`), `RangedEnemy` (`:277`), `MimicAI` y `DragonAI`; las
   salas comparten `BaseRoom` (`systems/procgen.py:206`) y `_add_rect_tiles` (`:199`).

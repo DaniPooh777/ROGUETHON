@@ -14,9 +14,11 @@ scheduled_tasks en [], y `load()` inyecta el contexto y la consola actuales.
 
 Las partidas de formatos anteriores (v1 y el flujo xz previo al versionado) se
 rechazan con SaveError. Cualquier problema de lectura se convierte en SaveError
-para no filtrar errores crudos de lzma/JSON. La descompresión del cuerpo está
-acotada a MAX_DECOMPRESSED_BYTES y el decoder valida tipos, rangos, dtypes de
-array e invariantes del grafo antes de devolver el motor.
+para no filtrar errores crudos de lzma/JSON. La descompresión del cuerpo replica
+la semántica de `lzma.decompress` (streams LZMA/XZ concatenados) acotada a
+MAX_DECOMPRESSED_BYTES en total y con un memlimit de MAX_LZMA_MEMLIMIT por
+descompresor; el decoder valida tipos, rangos, dtypes de array e invariantes del
+grafo antes de devolver el motor.
 """
 
 from __future__ import (
@@ -31,6 +33,7 @@ import lzma  # Para comprimir y descomprimir el estado serializado.
 import math  # Para descartar números no finitos (inf/nan) en campos numéricos.
 import os  # Para operaciones de sistema de archivos (fsync, replace, etc.).
 import struct  # Para empaquetar el número de versión.
+import sys  # Para el máximo float finito de la plataforma (cota de números del JSON).
 import tempfile  # Para crear el archivo temporal de la escritura atómica.
 from enum import (
     Enum,
@@ -59,6 +62,8 @@ SAVE_VERSION = 2  # Versión actual del formato de guardado.
 
 MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024  # Techo del cuerpo LZMA descomprimido.
 MAX_MAP_DIMENSION = 1024  # Dimensión máxima por eje de un mapa cargado.
+MAX_LZMA_MEMLIMIT = 64 * 1024 * 1024  # memlimit de cada LZMADecompressor (64 MiB).
+MAX_LZMA_STREAMS = 64  # Techo de streams LZMA/XZ concatenados en un cuerpo.
 
 _HEADER_LEN = len(MAGIC) + 4 + 32  # Longitud de la cabecera: magic + versión + checksum.
 
@@ -260,10 +265,15 @@ def _dimension_rule(field: str):
 
 
 def _number_rule(field: str, minimum: float = 0.0):
+    _max_finite = sys.float_info.max  # Cota sin conversión: comparar no convierte el int a float.
+
     def check(value):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise _invalid_field(field, f"debe ser un número (se recibió {value!r})")
-        if not math.isfinite(value) or value < minimum:
+        # math.isfinite solo con floats: un int arbitrario (p. ej. 10**400) levantaría
+        # OverflowError al convertirlo; los enteros se acotan por comparación de rango.
+        finite = math.isfinite(value) if isinstance(value, float) else -_max_finite <= value <= _max_finite
+        if not finite or value < minimum:
             raise _invalid_field(
                 field, f"debe ser un número finito mayor o igual que {minimum} (se recibió {value!r})"
             )
@@ -322,11 +332,16 @@ def _tuple_rule(field: str, size: int, minimum: int = 0):
             not isinstance(value, tuple)
             or len(value) != size
             or any(
-                isinstance(item, bool) or not isinstance(item, int) or item < minimum for item in value
+                isinstance(item, bool)
+                or not isinstance(item, int)
+                or not minimum <= item <= MAX_MAP_DIMENSION
+                for item in value
             )
         ):
             raise _invalid_field(
-                field, f"debe ser una tupla de {size} enteros mayores o iguales que {minimum} (se recibió {value!r})"
+                field,
+                f"debe ser una tupla de {size} enteros entre {minimum} y {MAX_MAP_DIMENSION} "
+                f"(se recibió {value!r})",
             )
 
     return check
@@ -765,23 +780,66 @@ def dumps(engine: Engine) -> bytes:
 # --------------------------------------------------------------------------
 
 
-def _bounded_decompress(body: bytes) -> bytes:
-    """Descomprime el cuerpo LZMA con un techo estricto de bytes descomprimidos.
+def _decompress_one_stream(decompressor: lzma.LZMADecompressor, data: bytes, remaining: int) -> bytes:
+    """Descomprime un stream con un techo estricto de `remaining` bytes de salida.
 
-    Un archivo con checksum válido puede ser una bomba LZMA: la descompresión en
-    streaming con `max_length` garantiza que nunca se materialicen más de
-    MAX_DECOMPRESSED_BYTES bytes y que el stream termine dentro del límite.
+    Lanza `lzma.LZMAError` si el stream es inválido (el llamante distingue el primer
+    stream de los bytes sobrantes), y `SaveError` de tamaño exacto si la salida excede
+    el techo; el llamante decide qué hacer si el stream queda sin terminar.
     """
-    decompressor = lzma.LZMADecompressor()
-    try:
-        data = decompressor.decompress(body, max_length=MAX_DECOMPRESSED_BYTES + 1)
-    except Exception as exc:  # Cualquier error crudo de lzma es un SaveError decodificable.
-        raise SaveError(f"{_DECODE_ERROR_PREFIX}: {exc}") from exc
-    if not decompressor.eof or len(data) > MAX_DECOMPRESSED_BYTES:
+    out = bytearray()
+    out += decompressor.decompress(data, max_length=remaining + 1)
+    while not decompressor.eof and len(out) <= remaining:
+        chunk = decompressor.decompress(b"", max_length=remaining + 1 - len(out))
+        if not chunk:
+            break  # Nada pendiente: el stream está truncado y el llamante lo rechaza.
+        out += chunk
+    if len(out) > remaining:
         raise SaveError(
             "El archivo de partida está corrupto (el cuerpo descomprimido excede el tamaño máximo permitido)."
         )
-    return data
+    return bytes(out)
+
+
+def _bounded_decompress(body: bytes) -> bytes:
+    """Descomprime el cuerpo LZMA con la semántica de `lzma.decompress` pero acotada.
+
+    Recorre todos los streams LZMA/XZ concatenados vía `unused_data` (como el baseline)
+    sumando su salida con un techo estricto de MAX_DECOMPRESSED_BYTES en total; cada
+    descompresor usa memlimit=MAX_LZMA_MEMLIMIT. Un archivo con checksum válido no
+    puede materializar más bytes ni agotar la memoria sin producir un SaveError.
+    """
+    results: list[bytes] = []
+    total = 0
+    streams = 0
+    data = body
+    while True:
+        streams += 1
+        if streams > MAX_LZMA_STREAMS:
+            raise SaveError(f"{_DECODE_ERROR_PREFIX}: el cuerpo contiene demasiados streams LZMA.")
+        try:
+            decompressor = lzma.LZMADecompressor(memlimit=MAX_LZMA_MEMLIMIT)
+            output = _decompress_one_stream(decompressor, data, MAX_DECOMPRESSED_BYTES - total)
+        except SaveError:
+            raise  # El techo de salida ya produjo su mensaje exacto.
+        except lzma.LZMAError as exc:
+            if results and "memory" not in str(exc).lower():
+                break  # Bytes sobrantes que no forman otro stream válido: ignorados (baseline).
+            raise SaveError(f"{_DECODE_ERROR_PREFIX}: {exc}") from exc
+        except Exception as exc:  # Cualquier otro error crudo de lzma es un SaveError decodificable.
+            raise SaveError(f"{_DECODE_ERROR_PREFIX}: {exc}") from exc
+        if not decompressor.eof:
+            if results and len(data) < 12 and data.startswith(b"\xfd"):
+                break  # Prefijo incompleto de cabecera XZ tras válidos: bytes sobrantes ignorados.
+            raise SaveError(
+                "El archivo de partida está corrupto (el cuerpo descomprimido excede el tamaño máximo permitido)."
+            )
+        results.append(output)
+        total += len(output)
+        data = decompressor.unused_data
+        if not data:
+            break
+    return b"".join(results)
 
 
 def loads(data: bytes) -> Engine:
@@ -1039,7 +1097,23 @@ def _validate_graph(objects: list, registry: dict[str, type], root: int) -> None
     game_world_cls = registry["GameWorld"]
     actor_cls = registry["Actor"]
     base_ai_cls = registry["BaseAI"]
+    confused_enemy_cls = registry["ConfusedEnemy"]
     root_engine = objects[root]
+    root_game_map = getattr(root_engine, "game_map", None)
+    root_game_world = getattr(root_engine, "game_world", None)
+    if (
+        isinstance(root_game_map, game_map_cls)
+        and isinstance(root_game_world, game_world_cls)
+        and (
+            root_game_world.map_width != root_game_map.width
+            or root_game_world.map_height != root_game_map.height
+        )
+    ):
+        raise SaveError(
+            f"{_DECODE_ERROR_PREFIX}: las dimensiones del mundo de juego "
+            f"({root_game_world.map_width}x{root_game_world.map_height}) no coinciden "
+            f"con las del mapa ({root_game_map.width}x{root_game_map.height})."
+        )
     for obj in objects:
         if isinstance(obj, (game_map_cls, game_world_cls)) and getattr(obj, "engine", None) is not root_engine:
             raise SaveError(
@@ -1055,6 +1129,17 @@ def _validate_graph(objects: list, registry: dict[str, type], root: int) -> None
                 if ai.entity is not obj:
                     raise SaveError(
                         f"{_DECODE_ERROR_PREFIX}: la IA del actor {obj.name!r} pertenece a otro actor."
+                    )
+        if isinstance(obj, confused_enemy_cls):
+            previous_ai = getattr(obj, "previous_ai", None)
+            if previous_ai is not None:
+                if not isinstance(previous_ai, base_ai_cls):
+                    raise SaveError(
+                        f"{_DECODE_ERROR_PREFIX}: la IA previa del actor {obj.entity.name!r} no es una IA válida."
+                    )
+                if previous_ai.entity is not obj.entity:
+                    raise SaveError(
+                        f"{_DECODE_ERROR_PREFIX}: la IA previa del actor {obj.entity.name!r} pertenece a otro actor."
                     )
 
 
